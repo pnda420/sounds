@@ -165,7 +165,7 @@
       enabled: true, profile: Profiles.DEFAULT,
       volume: 0.6, intensity: 0.7, sport: false, duck: false, mode: null, hold: false,
       speedVol: 4, startSound: true, bassDb: 0, barkPct: 1, shiftEffect: true,
-      loudDb: 0, rattlePct: 1, turboPct: 1, backfirePct: 1,
+      custom: null, loudDb: 0, masterDb: 0, subDb: 0, react: 1, rattlePct: 1, turboPct: 1, backfirePct: 1,
       carIdle: 800, carRedline: 4800
     };
     this.target = { rpm: 800, load: 0, speed: 0, overrun: false };
@@ -188,7 +188,7 @@
     this.now = 0; this.rpmAt = -1; this.rpmRate = 0; this.rpmGap = 0;
     this.offTime = -1; this.startT = -1; this.runG = 0; this.kRun = k(0.08);      // Startsound: Motor-aus-Dauer (-1 = läuft/unbekannt), Zeit im Ablauf
     this.agg = 0; this.aggCab = 0; this.kAgg = k(1.0); this.barkMul = 1;
-    this.kR = k(0.014); this.kL = k(0.024); this.kS = k(0.2); this.kG = k(0.12); this.kGd = k(0.07); this.kV = k(0.1);
+    this.kR = k(0.014); this.kL = k(0.024); this.reactSet = 1; this.kS = k(0.2); this.kG = k(0.12); this.kGd = k(0.07); this.kV = k(0.1);
     this.kShDn = k(0.012); this.kShUp = k(0.03);   // Schalteffekt: Flanken der Absenkung
 
     // Impuls-Pool
@@ -205,7 +205,7 @@
     // Filter
     this.fMuff = new Biquad(); this.fCabin = new Biquad(); this.fCabin2 = new Biquad(); this.fBoom = new Biquad();
     this.fGuard = new Biquad(); this.fDc = new Biquad(); this.fRat = new Biquad(); this.fRat2 = new Biquad();
-    this.fBass = new Biquad(); this.fTop = new Biquad(); this.topDb = 0;
+    this.fSub = new Biquad(); this.fBass = new Biquad(); this.fTop = new Biquad(); this.topDb = 0;
     this.fGuard.set('lp', 6500, 0.71, sr); // nach dem Innenraum-Tiefpass reicht 2. Ordnung
     this.fDc.set('hp', 24, 0.7, sr);
     this.fRat.set('hp', 170, 0.7, sr); this.fRat2.set('lp', 1000, 0.7, sr); this.kRatLp = 1 - Math.exp(-2 * Math.PI * 240 / sr);
@@ -216,7 +216,7 @@
 
   Synth.prototype._setProfile = function (id) {
     var p = Profiles.get(id), sr = this.sr;
-    this.profile = p;
+    this.profile = p; this.customDirty = false;
     this.cfg.profile = p.id;
     this.prep = prepare(p);
     var d = p.drive || 1.2;
@@ -239,6 +239,8 @@
     for (var i = 0; i < P.n; i++) this.hdrWait[i] = Math.max(0, Math.round(P.hdr[i] / C_EXH * sr));
   };
 
+  Synth.prototype._k = function (sec) { return 1 - Math.exp(-CR / (this.sr * sec)); };
+
   /** Dröhn-Anhebung des Profils und Einstellung "Bass" (dB). */
   Synth.prototype._setBoom = function () {
     var p = this.profile;
@@ -247,6 +249,10 @@
     // Einstellung "Bass": eigener Filter HINTER der Sättigung (davor würde die Sättigung die Anhebung plattdrücken)
     this.useBass = this.cfg.bassDb !== 0;
     if (this.useBass) this.fBass.set('lowshelf', 110, 0.7, this.sr, this.cfg.bassDb);
+    // Tiefbass: schmale Anhebung um 50 Hz (Sub), ebenfalls hinter der Sättigung
+    this.subSet = this.cfg.subDb;
+    this.useSub = this.cfg.subDb > 0;
+    if (this.useSub) this.fSub.set('peak', 52, 0.9, this.sr, this.cfg.subDb);
   };
 
   Synth.prototype._reset = function () {
@@ -256,7 +262,7 @@
     this.hLp0 = 0; this.hLp1 = 0; this.pLp = 0; this.pLp2 = 0; this.cLp = 0; this.radLp = 0; this.yPrev = 0;
     this.nz1 = 0; this.nz2 = 0;
     this.cycVar = 0; this.bump = 0; this.vib1 = 0; this.vib2 = 0; this.combS = 0.2;
-    this.fBass.reset(); this.fTop.reset(); this.fRat.reset(); this.fRat2.reset(); this.ratLp = 0; this.ratEnv = 0; this.bovT = -1; this.bgEnv = 0; this.bgQ = [];
+    this.fBass.reset(); this.fSub.reset(); this.fTop.reset(); this.fRat.reset(); this.fRat2.reset(); this.ratLp = 0; this.ratEnv = 0; this.bovT = -1; this.bgEnv = 0; this.bgQ = [];
     var fl = [this.fMuff, this.fCabin, this.fCabin2, this.fBoom, this.fGuard, this.fDc];
     for (var i = 0; i < fl.length; i++) fl[i].reset();
   };
@@ -280,18 +286,28 @@
     this.cfg.carIdle = clamp(finite(+this.cfg.carIdle, 800), 300, 2000);
     this.cfg.carRedline = clamp(finite(+this.cfg.carRedline, 4800), this.cfg.carIdle + 500, 12000);
     this.cfg.speedVol = clamp(finite(+this.cfg.speedVol, 4), 0, 8);
-    this.cfg.bassDb = clamp(finite(+this.cfg.bassDb, 0), -8, 14);
+    this.cfg.bassDb = clamp(finite(+this.cfg.bassDb, 0), -8, 18);
+    this.cfg.subDb = clamp(finite(+this.cfg.subDb, 0), 0, 12);
+    this.cfg.react = clamp(finite(+this.cfg.react, 1), 0.4, 2);
     this.cfg.loudDb = clamp(finite(+this.cfg.loudDb, 0), 0, 18);
     this.cfg.rattlePct = clamp(finite(+this.cfg.rattlePct, 1), 0, 2);
     this.cfg.turboPct = clamp(finite(+this.cfg.turboPct, 1), 0, 2);
     this.cfg.backfirePct = clamp(finite(+this.cfg.backfirePct, 1), 0, 2);
     this.cfg.barkPct = clamp(finite(+this.cfg.barkPct, 1), 0.3, 1.6);
-    if (this.cfg.bassDb !== this.bassSet && this.profile) this._setBoom();
+    if ((this.cfg.bassDb !== this.bassSet || this.cfg.subDb !== this.subSet) && this.profile) this._setBoom();
+    if (this.cfg.react !== this.reactSet) { this.reactSet = this.cfg.react; this.kR = this._k(0.014 * this.cfg.react); this.kL = this._k(0.024 * this.cfg.react); }
     if (c.profile) {
       var want = Profiles.get(c.profile).id;
       // zurück zum laufenden Profil, bevor der Wechsel ausgeblendet war: Wechsel verwerfen (sonst käme das andere)
-      if (want === this.cfg.profile) this.pending = null;
+      if (want === this.cfg.profile && !this.customDirty) this.pending = null;
       else if (want !== this.pending) this.pending = want;
+    }
+    if (this.cfg.custom) {
+      var cj = JSON.stringify(this.cfg.custom);
+      if (cj !== this.customSet) {
+        this.customSet = cj; Profiles.applyCustom(this.cfg.custom);
+        if (this.profile && this.profile.id === 'custom') this.pending = 'custom'; this.customDirty = true;   // laufender eigener Sound: ausblenden, neu aufbauen, einblenden
+      }
     }
   };
 
@@ -571,7 +587,7 @@
     var kH = this.kHdrLp, kP = this.kPipeLp, kC = this.kChamLp, kRad = this.kRadLp, kNz = this.kNz;
     var hdrFb = this.hdrFb, pipeFb = this.pipeFb, chamFb = this.chamFb;
     var fMuff = this.fMuff, fBoom = this.fBoom, fCab = this.fCabin, fCab2 = this.fCabin2, fG = this.fGuard, fDc = this.fDc;
-    var useMid = !!this.profile.midDb, useBass = this.useBass, fBass = this.fBass, useTop = this.topDb > 0.05, fTop = this.fTop;
+    var useMid = !!this.profile.midDb, useBass = this.useBass, useSub = this.useSub, fSub = this.fSub, fBass = this.fBass, useTop = this.topDb > 0.05, fTop = this.fTop;
     var dph = this.dph, rip = this.rip, phase = this.phase, dist = this.dist, next = this.next;
     var unevT = this.unevW * 0.22 / Math.max(N, 1), uTime = P.uTime;
     var amp = this.amp, ampStep = this.ampStep, drive = this.drive, dn = this.driveNorm;
@@ -654,6 +670,7 @@
       s = y / (1 + (y < 0 ? -y : y)) * dn;
       s = fG.run(s);
       if (useBass) s = fBass.run(s);
+      if (useSub) s = fSub.run(s);
 
       a = s < 0 ? -s : s; if (a > pre) pre = a;
       amp += ampStep;

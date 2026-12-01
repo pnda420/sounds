@@ -39,7 +39,7 @@ const BMW_SHOW_MS = 1800;      // so lange bleibt das Fenster für BMWs Lautstä
 const WAKE_GAP_MS = 300000;    // so lange ohne Fahrzeugdaten = das Auto hat geschlafen
 const DEFAULTS = {
   enabled: true, profile: Profiles.DEFAULT, volume: 80, intensity: 70, sport: false,
-  muteParked: false, duck: true, knobMusic: true, radio: true, knobComp: 1, followMode: true, narrow: false, speedVol: 4, startSound: true, shiftEffect: true, loudDb: 3, rattle: 100, backfire: 100, turbo: 100, predictMs: 100, bassDb: 0, bark: 100, loadSource: 'auto', route: 'auto', knobCal: 'off', bmwVolume: true, maxTorque: 400, carIdle: 800, carRedline: 4800
+  muteParked: false, duck: true, knobMusic: true, radio: true, knobComp: 0, followMode: true, narrow: false, speedVol: 4, startSound: true, shiftEffect: true, cuCyl: 6, cuDisp: 3, cuMaxRpm: 6500, cuBoomHz: 66, cuBoomDb: 8, cuDrive: 2, cuRasp: 30, cuBark: 100, cuOpen: 70, cuTurbo: 50, cuWhistle: 2600, cuBackfire: 50, cuRattle: 50, loudDb: 6, masterDb: 6, subDb: 0, react: 100, rattle: 100, backfire: 100, turbo: 100, predictMs: 120, bassDb: 0, bark: 100, loadSource: 'auto', route: 'auto', knobCal: 'off', bmwVolume: true, maxTorque: 400, carIdle: 800, carRedline: 4800
 };
 
 function setting(settings, key) {
@@ -76,7 +76,7 @@ function startCore(host) {
       loadSource: String(g('loadSource')),
       maxTorque: num(g('maxTorque'), 400),
       carIdle: num(g('carIdle'), 800),
-      predictMs: num(g('predictMs'), 100)
+      predictMs: num(g('predictMs'), 120)
     };
     synthCfgCache = {
       enabled: bool(g('enabled')) && !parkedMute,
@@ -94,7 +94,13 @@ function startCore(host) {
       startSound: bool(g('startSound')),
       shiftEffect: bool(g('shiftEffect')),
       bassDb: num(g('bassDb'), 0),
-      loudDb: num(g('loudDb'), 3),
+      loudDb: num(g('loudDb'), 6),
+      masterDb: num(g('masterDb'), 6),
+      custom: { cyl: num(g('cuCyl'), 6), disp: num(g('cuDisp'), 3), maxRpm: num(g('cuMaxRpm'), 6500), boomHz: num(g('cuBoomHz'), 66), boomDb: num(g('cuBoomDb'), 8),
+        drive: num(g('cuDrive'), 2), rasp: num(g('cuRasp'), 30), bark: num(g('cuBark'), 100), open: num(g('cuOpen'), 70), turbo: num(g('cuTurbo'), 50),
+        whistle: num(g('cuWhistle'), 2600), backfire: num(g('cuBackfire'), 50), rattle: num(g('cuRattle'), 50) },
+      subDb: num(g('subDb'), 0),
+      react: num(g('react'), 100) / 100,
       rattlePct: num(g('rattle'), 100) / 100,
       backfirePct: num(g('backfire'), 100) / 100,
       turboPct: num(g('turbo'), 100) / 100,
@@ -106,7 +112,7 @@ function startCore(host) {
     synthCfgCache.mixProbe = synthCfgCache.route === 'auto' ? CarRoute.MIX_CHANNELS : [];
     synthCfgCache.device = rt.device;
     synthCfgCache.steady = String(g('knobCal')) === 'on' && feed.speed() < 1;
-    uiCfg = { muteParked: bool(g('muteParked')), duck: bool(g('duck')), wide: !bool(g('narrow')), knobMusic: bool(g('knobMusic')), radio: bool(g('radio')), knobComp: num(g('knobComp'), 1), cal: String(g('knobCal')) };
+    uiCfg = { muteParked: bool(g('muteParked')), duck: bool(g('duck')), wide: !bool(g('narrow')), knobMusic: bool(g('knobMusic')), radio: bool(g('radio')), knobComp: num(g('knobComp'), 0), cal: String(g('knobCal')) };
   };
 
   const link = new AudioLink(log, VERSION);

@@ -34,7 +34,7 @@ const RETRY_MS = [3000, 5000, 10000, 20000, 60000];
 const SILENT_MS = [30000, 60000, 120000, 300000];
 // Vorhersage: die Drehzahl um so viel voraus schätzen (Steigung der letzten ~250 ms), wie Ton im Puffer steht –
 // so wirkt der Sound weniger verzögert. Begrenzt, damit Schaltknicke nicht überschießen.
-const PREDICT_S = 0.1, PREDICT_MAX = 450;   // PREDICT_S ist die Voreinstellung; die Einstellung "Verzögerung ausgleichen" (predictMs) ersetzt sie
+const PREDICT_S = 0.12, PREDICT_MAX = 600;   // PREDICT_S ist die Voreinstellung; die Einstellung "Verzögerung ausgleichen" (predictMs) ersetzt sie
 
 function pick(v, member) {
   if (typeof v === 'number') return v;
@@ -282,10 +282,10 @@ class VehicleFeed extends EventEmitter {
     if (src === 'auto') src = this.fresh('torque') ? 'torque' : (this.fresh('pedal') ? 'pedal' : 'rpm');
     // Drehzahlanstieg der letzten ~250 ms (U/min pro s) – für alle Lastquellen
     this.rpmHist.push([now, rpm]);
-    while (this.rpmHist.length > 2 && now - this.rpmHist[0][0] > 250) this.rpmHist.shift();
+    while (this.rpmHist.length > 2 && now - this.rpmHist[0][0] > 140) this.rpmHist.shift();
     const h0 = this.rpmHist[0];
     const dt = (now - h0[0]) / 1000;
-    const slope = dt > 0.05 ? (rpm - h0[1]) / dt : 0;
+    const slope = dt > 0.04 ? (rpm - h0[1]) / dt : 0;
 
     if (src === 'torque' && this.fresh('torque')) {
       load = clamp(this.v.torque / (cfg.maxTorque || 400), 0, 1);

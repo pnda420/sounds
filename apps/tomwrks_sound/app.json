@@ -6,7 +6,9 @@
   "vendor": "custom",
   "loggingId": "TWSD",
   "iconGlyph": "engine",
-  "mguHmi": ["ID7"],
+  "mguHmi": [
+    "ID7"
+  ],
   "autostart": true,
   "requires": {
     "tomwrks-audiod": "1.0.0"
@@ -56,11 +58,26 @@
       "title": "TomWrks Sound",
       "barEqual": true,
       "buttons": [
-        ["BTN_PROFILE", "Sound wechseln"],
-        ["BTN_MUTE", "Stumm / Ton an"],
-        ["BTN_TEST", "Testsound"],
-        ["BTN_DIAG", "Audio-Diagnose"],
-        ["BTN_SETTINGS", "Einstellungen"]
+        [
+          "BTN_PROFILE",
+          "Sound wechseln"
+        ],
+        [
+          "BTN_MUTE",
+          "Stumm / Ton an"
+        ],
+        [
+          "BTN_TEST",
+          "Testsound"
+        ],
+        [
+          "BTN_DIAG",
+          "Audio-Diagnose"
+        ],
+        [
+          "BTN_SETTINGS",
+          "Einstellungen"
+        ]
       ]
     }
   ],
@@ -76,19 +93,63 @@
       "label": "Sound-Profil",
       "type": "choice",
       "default": "turbo4",
-      "aliases": {"diesel4": "turbo4", "turbo4s": "turbo4"},
+      "aliases": {
+        "diesel4": "turbo4",
+        "turbo4s": "turbo4"
+      },
       "options": [
-        ["turbo4", "Power Four"],
-        ["supra", "Supra (Reihensechser)"],
-        ["b58", "B58 (BMW Reihensechser 3.0 Turbo)"],
-        ["b58x", "B58 Brutal (offen, Pfeifen, Backfire)"],
-        ["boxer", "Flat Four (Boxer)"],
-        ["boxer6", "Flat Six (Boxer)"],
-        ["turbo5", "Rally Five (Fünfzylinder)"],
-        ["v8", "Muscle V8"],
-        ["v8x", "V8 Brutal (offen, Backfire)"],
-        ["v10", "Track V10"],
-        ["v12", "Grand V12"]
+        [
+          "xtreme",
+          "XTREME (experimentell: ultratief, irre laut)"
+        ],
+        [
+          "turbo4",
+          "Power Four"
+        ],
+        [
+          "supra",
+          "Supra (Reihensechser)"
+        ],
+        [
+          "b58",
+          "B58 (BMW Reihensechser 3.0 Turbo)"
+        ],
+        [
+          "b58x",
+          "B58 Brutal (offen, Pfeifen, Backfire)"
+        ],
+        [
+          "boxer",
+          "Flat Four (Boxer)"
+        ],
+        [
+          "boxer6",
+          "Flat Six (Boxer)"
+        ],
+        [
+          "turbo5",
+          "Rally Five (Fünfzylinder)"
+        ],
+        [
+          "v8",
+          "Muscle V8"
+        ],
+        [
+          "v8x",
+          "V8 Brutal (offen, Backfire)"
+        ],
+        [
+          "v10",
+          "Track V10"
+        ],
+        [
+          "v12",
+          "Grand V12"
+        ],
+        [
+          "custom",
+          "Custom (alle Regler unter „Custom-Sound“)"
+        ]
       ]
     },
     {
@@ -97,27 +158,90 @@
       "type": "choice",
       "default": 80,
       "options": [
-        [0, "0 %"],
-        [5, "5 %"],
-        [10, "10 %"],
-        [15, "15 %"],
-        [20, "20 %"],
-        [25, "25 %"],
-        [30, "30 %"],
-        [35, "35 %"],
-        [40, "40 %"],
-        [45, "45 %"],
-        [50, "50 %"],
-        [55, "55 %"],
-        [60, "60 %"],
-        [65, "65 %"],
-        [70, "70 %"],
-        [75, "75 %"],
-        [80, "80 %"],
-        [85, "85 %"],
-        [90, "90 %"],
-        [95, "95 %"],
-        [100, "100 %"]
+        [
+          0,
+          "0 %"
+        ],
+        [
+          5,
+          "5 %"
+        ],
+        [
+          10,
+          "10 %"
+        ],
+        [
+          15,
+          "15 %"
+        ],
+        [
+          20,
+          "20 %"
+        ],
+        [
+          25,
+          "25 %"
+        ],
+        [
+          30,
+          "30 %"
+        ],
+        [
+          35,
+          "35 %"
+        ],
+        [
+          40,
+          "40 %"
+        ],
+        [
+          45,
+          "45 %"
+        ],
+        [
+          50,
+          "50 %"
+        ],
+        [
+          55,
+          "55 %"
+        ],
+        [
+          60,
+          "60 %"
+        ],
+        [
+          65,
+          "65 %"
+        ],
+        [
+          70,
+          "70 %"
+        ],
+        [
+          75,
+          "75 %"
+        ],
+        [
+          80,
+          "80 %"
+        ],
+        [
+          85,
+          "85 %"
+        ],
+        [
+          90,
+          "90 %"
+        ],
+        [
+          95,
+          "95 %"
+        ],
+        [
+          100,
+          "100 %"
+        ]
       ]
     },
     {
@@ -126,11 +250,26 @@
       "type": "choice",
       "default": 70,
       "options": [
-        [30, "Dezent"],
-        [50, "Mittel"],
-        [70, "Kräftig"],
-        [90, "Stark"],
-        [100, "Maximal"]
+        [
+          30,
+          "Dezent"
+        ],
+        [
+          50,
+          "Mittel"
+        ],
+        [
+          70,
+          "Kräftig"
+        ],
+        [
+          90,
+          "Stark"
+        ],
+        [
+          100,
+          "Maximal"
+        ]
       ]
     },
     {
@@ -153,16 +292,34 @@
     },
     {
       "key": "knobComp",
-      "label": "Motorsound unabhängig vom Lautstärkeknopf",
+      "label": "Motorsound und Auto-Lautstärke",
       "type": "choice",
-      "default": 1,
+      "default": 0,
       "options": [
-        [0, "Aus (folgt dem Knopf)"],
-        [0.6, "Schwach (0,6 dB je Stufe)"],
-        [0.8, "Etwas schwächer (0,8 dB)"],
-        [1, "Normal (1 dB je Stufe)"],
-        [1.3, "Etwas stärker (1,3 dB)"],
-        [1.6, "Stark (1,6 dB je Stufe)"]
+        [
+          0,
+          "Folgt dem Lautstärkeknopf des Autos"
+        ],
+        [
+          0.3,
+          "Folgt ein wenig (Ausgleich 0,3 dB je Stufe)"
+        ],
+        [
+          0.6,
+          "Folgt halb (0,6 dB je Stufe)"
+        ],
+        [
+          1,
+          "Gleich laut (1 dB je Stufe)"
+        ],
+        [
+          1.3,
+          "Gleich laut, stärker (1,3 dB)"
+        ],
+        [
+          1.6,
+          "Gleich laut, sehr stark (1,6 dB)"
+        ]
       ]
     },
     {
@@ -171,9 +328,18 @@
       "type": "choice",
       "default": "off",
       "options": [
-        ["off", "Aus"],
-        ["on", "An (mit +/- auf der Sound-Seite)"],
-        ["reset", "Abgleich zurücksetzen"]
+        [
+          "off",
+          "Aus"
+        ],
+        [
+          "on",
+          "An (mit +/- auf der Sound-Seite)"
+        ],
+        [
+          "reset",
+          "Abgleich zurücksetzen"
+        ]
       ]
     },
     {
@@ -200,10 +366,22 @@
       "type": "choice",
       "default": 4,
       "options": [
-        [0, "Aus"],
-        [2, "Leicht (+2 dB)"],
-        [4, "Mittel (+4 dB)"],
-        [6, "Stark (+6 dB)"]
+        [
+          0,
+          "Aus"
+        ],
+        [
+          2,
+          "Leicht (+2 dB)"
+        ],
+        [
+          4,
+          "Mittel (+4 dB)"
+        ],
+        [
+          6,
+          "Stark (+6 dB)"
+        ]
       ]
     },
     {
@@ -225,32 +403,182 @@
       "default": 0,
       "group": "Klang anpassen",
       "options": [
-        [-6, "-6 dB"],
-        [-4, "-4 dB"],
-        [-2, "-2 dB"],
-        [0, "Profil"],
-        [2, "+2 dB"],
-        [4, "+4 dB"],
-        [6, "+6 dB"],
-        [8, "+8 dB"],
-        [10, "+10 dB"],
-        [12, "+12 dB"]
+        [
+          -6,
+          "-6 dB"
+        ],
+        [
+          -4,
+          "-4 dB"
+        ],
+        [
+          -2,
+          "-2 dB"
+        ],
+        [
+          0,
+          "Profil"
+        ],
+        [
+          2,
+          "+2 dB"
+        ],
+        [
+          4,
+          "+4 dB"
+        ],
+        [
+          6,
+          "+6 dB"
+        ],
+        [
+          8,
+          "+8 dB"
+        ],
+        [
+          10,
+          "+10 dB"
+        ],
+        [
+          12,
+          "+12 dB"
+        ],
+        [
+          14,
+          "+14 dB"
+        ],
+        [
+          16,
+          "+16 dB"
+        ],
+        [
+          18,
+          "+18 dB"
+        ]
       ]
     },
     {
       "key": "loudDb",
       "label": "Lautstärke-Reserve (lauter als 100 %)",
       "type": "choice",
-      "default": 3,
+      "default": 6,
       "group": "Klang anpassen",
       "options": [
-        [0, "Aus"],
-        [3, "+3 dB"],
-        [6, "+6 dB"],
-        [9, "+9 dB"],
-        [12, "+12 dB"],
-        [15, "+15 dB"],
-        [18, "+18 dB"]
+        [
+          0,
+          "Aus"
+        ],
+        [
+          3,
+          "+3 dB"
+        ],
+        [
+          6,
+          "+6 dB"
+        ],
+        [
+          9,
+          "+9 dB"
+        ],
+        [
+          12,
+          "+12 dB"
+        ],
+        [
+          15,
+          "+15 dB"
+        ],
+        [
+          18,
+          "+18 dB"
+        ]
+      ]
+    },
+    {
+      "key": "masterDb",
+      "label": "Ausgangspegel (Master)",
+      "type": "choice",
+      "default": 6,
+      "group": "Klang anpassen",
+      "options": [
+        [
+          0,
+          "Aus"
+        ],
+        [
+          3,
+          "+3 dB"
+        ],
+        [
+          6,
+          "+6 dB"
+        ],
+        [
+          9,
+          "+9 dB"
+        ],
+        [
+          12,
+          "+12 dB"
+        ]
+      ]
+    },
+    {
+      "key": "subDb",
+      "label": "Tiefbass (Sub, ca. 50 Hz)",
+      "type": "choice",
+      "default": 0,
+      "group": "Klang anpassen",
+      "options": [
+        [
+          0,
+          "Aus"
+        ],
+        [
+          3,
+          "+3 dB"
+        ],
+        [
+          6,
+          "+6 dB"
+        ],
+        [
+          9,
+          "+9 dB"
+        ],
+        [
+          12,
+          "+12 dB"
+        ]
+      ]
+    },
+    {
+      "key": "react",
+      "label": "Ansprechverhalten (Sound folgt Drehzahl)",
+      "type": "choice",
+      "default": 100,
+      "group": "Experten",
+      "options": [
+        [
+          40,
+          "Sehr direkt"
+        ],
+        [
+          70,
+          "Direkt"
+        ],
+        [
+          100,
+          "Standard"
+        ],
+        [
+          150,
+          "Weich"
+        ],
+        [
+          200,
+          "Sehr weich"
+        ]
       ]
     },
     {
@@ -260,11 +588,26 @@
       "default": 100,
       "group": "Klang anpassen",
       "options": [
-        [0, "Aus"],
-        [50, "50 %"],
-        [100, "Profil"],
-        [150, "150 %"],
-        [200, "200 %"]
+        [
+          0,
+          "Aus"
+        ],
+        [
+          50,
+          "50 %"
+        ],
+        [
+          100,
+          "Profil"
+        ],
+        [
+          150,
+          "150 %"
+        ],
+        [
+          200,
+          "200 %"
+        ]
       ]
     },
     {
@@ -274,11 +617,26 @@
       "default": 100,
       "group": "Klang anpassen",
       "options": [
-        [0, "Aus"],
-        [50, "50 %"],
-        [100, "Profil"],
-        [150, "150 %"],
-        [200, "200 %"]
+        [
+          0,
+          "Aus"
+        ],
+        [
+          50,
+          "50 %"
+        ],
+        [
+          100,
+          "Profil"
+        ],
+        [
+          150,
+          "150 %"
+        ],
+        [
+          200,
+          "200 %"
+        ]
       ]
     },
     {
@@ -288,25 +646,71 @@
       "default": 100,
       "group": "Klang anpassen",
       "options": [
-        [0, "Aus"],
-        [50, "50 %"],
-        [100, "Profil"],
-        [150, "150 %"],
-        [200, "200 %"]
+        [
+          0,
+          "Aus"
+        ],
+        [
+          50,
+          "50 %"
+        ],
+        [
+          100,
+          "Profil"
+        ],
+        [
+          150,
+          "150 %"
+        ],
+        [
+          200,
+          "200 %"
+        ]
       ]
     },
     {
       "key": "predictMs",
       "label": "Verzögerung ausgleichen (Vorhersage)",
       "type": "choice",
-      "default": 100,
+      "default": 120,
       "group": "Experten",
       "options": [
-        [0, "Aus"],
-        [50, "50 ms"],
-        [100, "100 ms"],
-        [150, "150 ms"],
-        [200, "200 ms"]
+        [
+          0,
+          "Aus"
+        ],
+        [
+          50,
+          "50 ms"
+        ],
+        [
+          80,
+          "80 ms"
+        ],
+        [
+          100,
+          "100 ms"
+        ],
+        [
+          120,
+          "120 ms"
+        ],
+        [
+          150,
+          "150 ms"
+        ],
+        [
+          200,
+          "200 ms"
+        ],
+        [
+          250,
+          "250 ms"
+        ],
+        [
+          300,
+          "300 ms"
+        ]
       ]
     },
     {
@@ -316,11 +720,26 @@
       "default": 100,
       "group": "Klang anpassen",
       "options": [
-        [50, "50 %"],
-        [75, "75 %"],
-        [100, "Profil"],
-        [125, "125 %"],
-        [150, "150 %"]
+        [
+          50,
+          "50 %"
+        ],
+        [
+          75,
+          "75 %"
+        ],
+        [
+          100,
+          "Profil"
+        ],
+        [
+          125,
+          "125 %"
+        ],
+        [
+          150,
+          "150 %"
+        ]
       ]
     },
     {
@@ -341,13 +760,34 @@
       "type": "choice",
       "default": 400,
       "options": [
-        [250, "250 Nm"],
-        [300, "300 Nm"],
-        [350, "350 Nm"],
-        [400, "400 Nm (220d)"],
-        [450, "450 Nm"],
-        [500, "500 Nm"],
-        [700, "700 Nm"]
+        [
+          250,
+          "250 Nm"
+        ],
+        [
+          300,
+          "300 Nm"
+        ],
+        [
+          350,
+          "350 Nm"
+        ],
+        [
+          400,
+          "400 Nm (220d)"
+        ],
+        [
+          450,
+          "450 Nm"
+        ],
+        [
+          500,
+          "500 Nm"
+        ],
+        [
+          700,
+          "700 Nm"
+        ]
       ],
       "group": "Motor anpassen"
     },
@@ -357,12 +797,30 @@
       "type": "choice",
       "default": 800,
       "options": [
-        [650, "650"],
-        [700, "700"],
-        [750, "750"],
-        [800, "800"],
-        [850, "850"],
-        [900, "900"]
+        [
+          650,
+          "650"
+        ],
+        [
+          700,
+          "700"
+        ],
+        [
+          750,
+          "750"
+        ],
+        [
+          800,
+          "800"
+        ],
+        [
+          850,
+          "850"
+        ],
+        [
+          900,
+          "900"
+        ]
       ],
       "group": "Motor anpassen"
     },
@@ -372,13 +830,34 @@
       "type": "choice",
       "default": 4800,
       "options": [
-        [4200, "4200"],
-        [4500, "4500"],
-        [4800, "4800 (Diesel)"],
-        [5200, "5200"],
-        [6000, "6000"],
-        [6500, "6500"],
-        [7000, "7000"]
+        [
+          4200,
+          "4200"
+        ],
+        [
+          4500,
+          "4500"
+        ],
+        [
+          4800,
+          "4800 (Diesel)"
+        ],
+        [
+          5200,
+          "5200"
+        ],
+        [
+          6000,
+          "6000"
+        ],
+        [
+          6500,
+          "6500"
+        ],
+        [
+          7000,
+          "7000"
+        ]
       ],
       "group": "Motor anpassen"
     },
@@ -387,10 +866,25 @@
       "label": "Tonweg (zum Testen)",
       "type": "choice",
       "default": "auto",
-      "aliases": {"overlay": "auto", "overlayMain": "auto", "carlifeMain": "auto", "carplay": "auto", "alsa": "auto", "direct": "auto", "carlife": "auto", "carlifeNav": "auto"},
+      "aliases": {
+        "overlay": "auto",
+        "overlayMain": "auto",
+        "carlifeMain": "auto",
+        "carplay": "auto",
+        "alsa": "auto",
+        "direct": "auto",
+        "carlife": "auto",
+        "carlifeNav": "auto"
+      },
       "options": [
-        ["auto", "Automatisch (in der Musik, sonst Overlay)"],
-        ["overlayOnly", "Immer Overlay-Mix (Auto senkt Musik ab)"]
+        [
+          "auto",
+          "Automatisch (in der Musik, sonst Overlay)"
+        ],
+        [
+          "overlayOnly",
+          "Immer Overlay-Mix (Auto senkt Musik ab)"
+        ]
       ],
       "group": "Experten"
     },
@@ -400,12 +894,429 @@
       "type": "choice",
       "default": "auto",
       "options": [
-        ["auto", "Automatisch"],
-        ["torque", "Motormoment"],
-        ["pedal", "Gaspedal"],
-        ["rpm", "Drehzahlanstieg"]
+        [
+          "auto",
+          "Automatisch"
+        ],
+        [
+          "torque",
+          "Motormoment"
+        ],
+        [
+          "pedal",
+          "Gaspedal"
+        ],
+        [
+          "rpm",
+          "Drehzahlanstieg"
+        ]
       ],
       "group": "Experten"
+    },
+    {
+      "key": "cuCyl",
+      "label": "Zylinder",
+      "type": "choice",
+      "default": 6,
+      "group": "Custom-Sound",
+      "options": [
+        [
+          4,
+          "4 Zylinder"
+        ],
+        [
+          5,
+          "5 Zylinder"
+        ],
+        [
+          6,
+          "6 Zylinder"
+        ],
+        [
+          8,
+          "8 Zylinder"
+        ],
+        [
+          10,
+          "10 Zylinder"
+        ],
+        [
+          12,
+          "12 Zylinder"
+        ]
+      ]
+    },
+    {
+      "key": "cuDisp",
+      "label": "Hubraum (tiefer bei mehr)",
+      "type": "choice",
+      "default": 3,
+      "group": "Custom-Sound",
+      "options": [
+        [
+          1.5,
+          "1,5 l"
+        ],
+        [
+          2,
+          "2 l"
+        ],
+        [
+          3,
+          "3 l"
+        ],
+        [
+          4,
+          "4 l"
+        ],
+        [
+          5,
+          "5 l"
+        ],
+        [
+          6.2,
+          "6,2 l"
+        ],
+        [
+          7.5,
+          "7,5 l"
+        ],
+        [
+          9,
+          "9 l"
+        ]
+      ]
+    },
+    {
+      "key": "cuMaxRpm",
+      "label": "Höchstdrehzahl (Klang)",
+      "type": "choice",
+      "default": 6500,
+      "group": "Custom-Sound",
+      "options": [
+        [
+          4500,
+          "4500"
+        ],
+        [
+          5500,
+          "5500"
+        ],
+        [
+          6500,
+          "6500"
+        ],
+        [
+          7500,
+          "7500"
+        ],
+        [
+          8500,
+          "8500"
+        ],
+        [
+          9500,
+          "9500"
+        ]
+      ]
+    },
+    {
+      "key": "cuBoomHz",
+      "label": "Bass-Lage (tiefer = kleiner)",
+      "type": "choice",
+      "default": 66,
+      "group": "Custom-Sound",
+      "options": [
+        [
+          40,
+          "40 Hz"
+        ],
+        [
+          50,
+          "50 Hz"
+        ],
+        [
+          66,
+          "66 Hz"
+        ],
+        [
+          80,
+          "80 Hz"
+        ],
+        [
+          100,
+          "100 Hz"
+        ]
+      ]
+    },
+    {
+      "key": "cuBoomDb",
+      "label": "Bass-Dröhnen",
+      "type": "choice",
+      "default": 8,
+      "group": "Custom-Sound",
+      "options": [
+        [
+          0,
+          "+0 dB"
+        ],
+        [
+          4,
+          "+4 dB"
+        ],
+        [
+          8,
+          "+8 dB"
+        ],
+        [
+          12,
+          "+12 dB"
+        ],
+        [
+          16,
+          "+16 dB"
+        ]
+      ]
+    },
+    {
+      "key": "cuDrive",
+      "label": "Härte / Sättigung",
+      "type": "choice",
+      "default": 2,
+      "group": "Custom-Sound",
+      "options": [
+        [
+          1,
+          "1"
+        ],
+        [
+          1.5,
+          "1,5"
+        ],
+        [
+          2,
+          "2"
+        ],
+        [
+          2.5,
+          "2,5"
+        ],
+        [
+          3,
+          "3"
+        ],
+        [
+          4,
+          "4"
+        ]
+      ]
+    },
+    {
+      "key": "cuRasp",
+      "label": "Rauheit",
+      "type": "choice",
+      "default": 30,
+      "group": "Custom-Sound",
+      "options": [
+        [
+          0,
+          "0 %"
+        ],
+        [
+          15,
+          "15 %"
+        ],
+        [
+          30,
+          "30 %"
+        ],
+        [
+          50,
+          "50 %"
+        ],
+        [
+          80,
+          "80 %"
+        ],
+        [
+          100,
+          "100 %"
+        ]
+      ]
+    },
+    {
+      "key": "cuBark",
+      "label": "Bellen",
+      "type": "choice",
+      "default": 100,
+      "group": "Custom-Sound",
+      "options": [
+        [
+          0,
+          "0 %"
+        ],
+        [
+          50,
+          "50 %"
+        ],
+        [
+          100,
+          "100 %"
+        ],
+        [
+          130,
+          "130 %"
+        ],
+        [
+          160,
+          "160 %"
+        ]
+      ]
+    },
+    {
+      "key": "cuOpen",
+      "label": "Auspuff (0 = Dämpfer, 100 = offen)",
+      "type": "choice",
+      "default": 70,
+      "group": "Custom-Sound",
+      "options": [
+        [
+          0,
+          "0 %"
+        ],
+        [
+          25,
+          "25 %"
+        ],
+        [
+          50,
+          "50 %"
+        ],
+        [
+          70,
+          "70 %"
+        ],
+        [
+          100,
+          "100 %"
+        ]
+      ]
+    },
+    {
+      "key": "cuTurbo",
+      "label": "Turbo-Stärke",
+      "type": "choice",
+      "default": 50,
+      "group": "Custom-Sound",
+      "options": [
+        [
+          0,
+          "0 %"
+        ],
+        [
+          50,
+          "50 %"
+        ],
+        [
+          100,
+          "100 %"
+        ],
+        [
+          130,
+          "130 %"
+        ],
+        [
+          160,
+          "160 %"
+        ]
+      ]
+    },
+    {
+      "key": "cuWhistle",
+      "label": "Turbo-Pfeifton",
+      "type": "choice",
+      "default": 2600,
+      "group": "Custom-Sound",
+      "options": [
+        [
+          1500,
+          "1500 Hz"
+        ],
+        [
+          2000,
+          "2000 Hz"
+        ],
+        [
+          2600,
+          "2600 Hz"
+        ],
+        [
+          3200,
+          "3200 Hz"
+        ],
+        [
+          4000,
+          "4000 Hz"
+        ]
+      ]
+    },
+    {
+      "key": "cuBackfire",
+      "label": "Feuern / Fehlzündungen",
+      "type": "choice",
+      "default": 50,
+      "group": "Custom-Sound",
+      "options": [
+        [
+          0,
+          "0 %"
+        ],
+        [
+          50,
+          "50 %"
+        ],
+        [
+          100,
+          "100 %"
+        ],
+        [
+          130,
+          "130 %"
+        ],
+        [
+          160,
+          "160 %"
+        ]
+      ]
+    },
+    {
+      "key": "cuRattle",
+      "label": "Scheppern",
+      "type": "choice",
+      "default": 50,
+      "group": "Custom-Sound",
+      "options": [
+        [
+          0,
+          "0 %"
+        ],
+        [
+          50,
+          "50 %"
+        ],
+        [
+          100,
+          "100 %"
+        ],
+        [
+          130,
+          "130 %"
+        ],
+        [
+          150,
+          "150 %"
+        ]
+      ]
     }
   ]
 }

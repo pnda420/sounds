@@ -237,7 +237,7 @@ test('keine Patscher, kein Mechanik-Klicken, kein Turbo- oder Ansaugrauschen, ke
   assert.ok(Profiles.list.every((p) => p.popRate === undefined && p.intake === undefined && p.bov === undefined));
   // Lader, Fehlzündungen und Scheppern gibt es nur in den dafür gedachten Profilen (alle anderen bleiben sauber)
   const fx = Profiles.list.filter((p) => p.turbo || p.backfire || p.rattle).map((p) => p.id);
-  assert.deepStrictEqual(fx, ['b58', 'b58x', 'v8x']);
+  assert.deepStrictEqual(fx, ['xtreme', 'b58', 'b58x', 'v8x', 'custom']);
 });
 
 test('Rauschen nur als Hauch: mindestens 36 dB unter dem Motorton', () => {
@@ -406,7 +406,7 @@ test('Einstellungen: Telefon/Ansagen-Option, Experten- und Motor-Gruppe, Tonwege
 
 test('Profile: Auswahl (Standard Power Four), kein Sechser/Dezent/Elektro mehr', () => {
   assert.strictEqual(Profiles.DEFAULT, 'turbo4');
-  assert.deepStrictEqual(Profiles.ids, ['turbo4', 'supra', 'b58', 'b58x', 'boxer', 'boxer6', 'turbo5', 'v8', 'v8x', 'v10', 'v12']);
+  assert.deepStrictEqual(Profiles.ids, ['xtreme', 'turbo4', 'supra', 'b58', 'b58x', 'boxer', 'boxer6', 'turbo5', 'v8', 'v8x', 'v10', 'v12', 'custom']);
   assert.strictEqual(Profiles.get('subtle').id, 'turbo4', 'alte gespeicherte Auswahl fällt auf den Standard zurück');
   assert.ok(Profiles.list.every((p) => p.layout.length && p.desc));
   const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/tomwrks_sound/app.json'), 'utf8'));
@@ -1163,7 +1163,7 @@ test('App: Tool älter als die App wird angezeigt', () => {
 
 test('Profile: Namen, Bauart, Umstellung gelöschter Sounds', () => {
   const names = Profiles.list.map((p) => p.name);
-  assert.deepStrictEqual(names, ['Power Four', 'Supra', 'B58', 'B58 Brutal', 'Flat Four', 'Flat Six', 'Rally Five', 'Muscle V8', 'V8 Brutal', 'Track V10', 'Grand V12']);
+  assert.deepStrictEqual(names, ['XTREME', 'Power Four', 'Supra', 'B58', 'B58 Brutal', 'Flat Four', 'Flat Six', 'Rally Five', 'Muscle V8', 'V8 Brutal', 'Track V10', 'Grand V12', 'Custom']);
   assert.ok(!/turbo/i.test(Profiles.list.map((p) => p.name + p.desc).join()), 'kein "Turbo" in Namen und Beschreibungen');
   const UI = require(path.join(ROOT, 'apps/tomwrks_sound/ui.js'));
   const texts = [];
@@ -1351,7 +1351,7 @@ test('Ausgleich: Motorsound bleibt beim Drehen gleich laut; Ansagen zählen nich
     assert.strictEqual(r.compDb(), -3, 'lauter gedreht: sofort gegengeregelt');
     am.vol = 20; await tick(400); assert.strictEqual(r.compDb(), -3, 'großer Sprung: erst nach einer Weile');
     await tick(CarRoute.COMP_STABLE_MS + 400); assert.strictEqual(r.compDb(), 5);
-    am.vol = 0; await tick(CarRoute.COMP_STABLE_MS + 400); assert.strictEqual(r.compDb(), 14, 'nach oben begrenzt');
+    am.vol = 0; await tick(CarRoute.COMP_STABLE_MS + 400); assert.strictEqual(r.compDb(), 20, 'nach oben begrenzt');
     am.vol = 25; await tick(CarRoute.COMP_STABLE_MS + 400);
     // Navi-Ansage: das Auto zeigt deren Lautstärke
     am.conns.push({ mainConnectionID: 8, sourceID: 285, sinkID: 1024, connectionState: 2 }); am.vol = 21;
@@ -1781,11 +1781,12 @@ test('Lautstärke-Reserve: jede Stufe lauter (Effektivwert), nie über 1, kein N
   assert.ok(last > quiet * 1.2, '+18 dB mindestens 20 % mehr Effektivwert: ' + (last / quiet).toFixed(2));
 });
 
-test('Bass: bis +14 dB, kräftig mehr Tiefton, ohne Übersteuern', () => {
+test('Bass: bis +18 dB, kräftig mehr Tiefton, ohne Übersteuern', () => {
   const e = (db) => { const r = runFx('b58x', 3, () => ({ rpm: 2800, load: 0.6, speed: 80 }), { backfirePct: 0, turboPct: 0, bassDb: db }); assert.ok(r.peak <= 1 && r.out.every((v) => v === v)); return bandE(r.out, 1, 3, 40, 120); };
   assert.ok(e(14) > e(0) * 1.5, 'Bass +14: ' + (e(14) / e(0)).toFixed(2) + 'x');
+  assert.ok(e(18) > e(14));
   assert.ok(e(8) > e(0) * 1.2);
-  const s = new Synth(24000); s.configure({ bassDb: 40 }); assert.strictEqual(s.cfg.bassDb, 14, 'Grenze +14 dB');
+  const s = new Synth(24000); s.configure({ bassDb: 40 }); assert.strictEqual(s.cfg.bassDb, 18, 'Grenze +18 dB');
 });
 
 test('Reaktion: Drehzahlsprung kommt in unter 70 ms an, Vorhersage der App ist einstellbar, Vorlauf des Dienstes knapp', async () => {
@@ -1817,14 +1818,14 @@ test('Einstellungen: Lautstärke-Reserve, Scheppern, Fehlzündungen, Turbo, Vorh
   const main = fs.readFileSync(path.join(ROOT, 'apps/tomwrks_sound/main.js'), 'utf8');
   const get = (k) => app.settings.find((x) => x.key === k);
   assert.deepStrictEqual(get('loudDb').options.map((o) => o[0]), [0, 3, 6, 9, 12, 15, 18]);
-  assert.deepStrictEqual(get('bassDb').options.map((o) => o[0]).slice(-3), [8, 10, 12]);
+  assert.deepStrictEqual(get('bassDb').options.map((o) => o[0]).slice(-3), [14, 16, 18]);
   ['rattle', 'backfire', 'turbo'].forEach((k) => { assert.strictEqual(get(k).default, 100); assert.ok(get(k).options.some((o) => o[0] === 0) && get(k).options.some((o) => o[0] === 200), k); });
-  assert.strictEqual(get('predictMs').default, 100);
+  assert.strictEqual(get('predictMs').default, 120);
   [['loudDb', 'loudDb'], ['rattle', 'rattlePct'], ['backfire', 'backfirePct'], ['turbo', 'turboPct']].forEach(([setting, cfg]) => {
     assert.ok(new RegExp(cfg + ': num\\(g\\(\'' + setting + '\'\\)').test(main), cfg + ' wird an den Dienst geschickt');
     assert.ok(Object.prototype.hasOwnProperty.call(new Synth(24000).cfg, cfg), cfg + ' kennt der Synthesizer');
   });
-  assert.ok(/predictMs: num\(g\('predictMs'\), 100\)/.test(main));
+  assert.ok(/predictMs: num\(g\('predictMs'\), 120\)/.test(main));
   ['b58x', 'v8x'].forEach((id) => assert.ok(get('profile').options.some((o) => o[0] === id)));
 });
 

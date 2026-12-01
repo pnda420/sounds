@@ -37,6 +37,10 @@ Was gegenüber dem Original dazugekommen ist:
 - **Viel lauter:** Die neue **Lautstärke-Reserve** (bis +18 dB) macht den Klang dichter und lauter, auch über 100 %;
   der **Bass** geht bis +12 dB. (Mehr als digitales Maximum geht nicht: Die Reserve verdichtet, ab etwa +12 dB wird es
   hörbar hart.)
+- **Noch lauter und mehr Einstellungen:** Neuer **Ausgangspegel** (bis +12 dB am Ausgang, ein Begrenzer fängt Spitzen weich ab), **Bass** bis +18 dB, **Tiefbass (Sub)** um 50 Hz, **Ansprechverhalten** (wie direkt der Sound der Drehzahl folgt). Standard: Reserve +6 dB, Ausgangspegel +6 dB.
+- **XTREME:** Experimenteller Sound als erstes Profil: 8,4 l tief, dreht bis 9000, offene Anlage, riesiger Lader mit Ablassen, Dauerfeuer im Schub.
+- **Custom:** Eigener Sound; in den Einstellungen unter „Custom-Sound“ stellst du Zylinder, Hubraum, Drehzahl, Bass, Härte, Rauheit, Bellen, Auspuff, Turbo, Feuern und Scheppern selbst ein.
+- **Auto-Lautstärke:** Der Motorsound folgt jetzt standardmäßig dem Lautstärkeknopf des Autos; unter „Motorsound und Auto-Lautstärke“ lässt sich der Ausgleich (gleich laut bei jeder Knopfstellung) wieder zuschalten.
 - **Weniger Verzögerung:** Der Sound folgt Drehzahl und Last schneller, der Vorlauf im Dienst ist knapper, und die App
   rechnet die Drehzahl um einstellbare 0–200 ms voraus (**Verzögerung ausgleichen**).
 

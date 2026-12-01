@@ -48,6 +48,16 @@
 
   var LIST = [
     {
+      // EXPERIMENTAL: absurd tief (8,4 l Cross-Plane), dreht bis 9000, offene Anlage, riesiger Lader, Dauerfeuer im Schub
+      id: 'xtreme', name: 'XTREME', desc: 'Experimentell: ultratief, dreht irre hoch, pfeift, Flammen',
+      layout: V8X, displacement: 8.4, idleRpm: 700, maxRpm: 9000, blowdown: 70, flowExp: 0.5,
+      headerM: 0.55, headerRatio: 1.12, headerSpread: 0.16,
+      pipeM: 2.0, pipeLp: 3400, chamberM: 0.28, mufflerHz: 2600, mufflerQ: 0.95,
+      unev: 0.5, variance: 1.2, idleRip: 1.4,
+      boomHz: 48, drive: 3.2, rasp: 0.03, pipeFb: 0.3, chamberFb: 0.2, cabinHz: 3000, boomDb: 14, midDb: 2, exhaust: 1.0, bark: 1.3, vib: 1.2, vibHz: 90, topDb: 7, gain: 3.5,
+      turbo: 1.6, whistleHz: 3400, backfire: 1.6, rattle: 1.0
+    },
+    {
       // Der eine Vierzylinder (statt vorher drei ähnlicher), auf das schmale Drehzahlband eines Diesels abgestimmt: oben
       // kräftig statt dünn – tiefere Tonlage bei Höchstdrehzahl, ungleiche Krümmer und Zylinder (Halbordnungen füllen
       // den Ton unter der Zündfrequenz), mehr Hubraum, Körperschall und Bass
@@ -158,10 +168,45 @@
     }
   ];
 
+  // Eigener Sound: die Einstellungen (cfg.custom) ersetzen die Werte dieses Profils (siehe synth.js, applyCustom)
+  var CUSTOM_LAYOUTS = { 4: I4, 5: I5, 6: I6, 8: V8X, 10: V10, 12: V12 };
+  LIST.push({
+    id: 'custom', name: 'Custom', desc: 'Dein Sound: alle Regler in den Einstellungen',
+    layout: I6, displacement: 3.0, idleRpm: 800, maxRpm: 6500, blowdown: 66, flowExp: 0.6,
+    headerM: 0.5, headerRatio: 1.14, headerSpread: 0.12,
+    pipeM: 2.2, pipeLp: 3200, chamberM: 0.3, mufflerHz: 2400, mufflerQ: 0.9,
+    unev: 0.45, variance: 1.0, idleRip: 1.0,
+    boomHz: 66, drive: 2.0, rasp: 0.03, pipeFb: 0.3, chamberFb: 0.2, cabinHz: 2700, boomDb: 8, midDb: 1, exhaust: 1.0, bark: 1.0, vib: 1.0, vibHz: 110, topDb: 5, gain: 4.0,
+    turbo: 0.5, whistleHz: 2600, backfire: 0.5, rattle: 0.5
+  });
+
   var BY_ID = {};
   LIST.forEach(function (p, i) { p.index = i; BY_ID[p.id] = p; });
 
   return {
+    // c: { cyl, disp, maxRpm, boomHz, boomDb, drive, rasp, bark, open (0..100), turbo, backfire, rattle, whistle }
+    applyCustom: function (c) {
+      var p = BY_ID.custom;
+      if (!c) return p;
+      function n(v, d, lo, hi) { v = +v; if (!isFinite(v)) v = d; return Math.max(lo, Math.min(hi, v)); }
+      var cyl = n(c.cyl, 6, 4, 12);
+      p.layout = CUSTOM_LAYOUTS[cyl] || I6;
+      p.displacement = n(c.disp, 3, 0.8, 9);
+      p.maxRpm = n(c.maxRpm, 6500, 3500, 10000);
+      p.idleRpm = Math.min(900, p.maxRpm * 0.2);
+      p.boomHz = n(c.boomHz, 66, 35, 120);
+      p.boomDb = n(c.boomDb, 8, 0, 16);
+      p.drive = n(c.drive, 2, 1, 4);
+      p.rasp = n(c.rasp, 30, 0, 100) / 1000;
+      p.bark = n(c.bark, 100, 0, 160) / 100;
+      var open = n(c.open, 70, 0, 100) / 100;      // 0 = Schalldämpfer, 100 = offene Anlage
+      p.pipeLp = 1900 + 1500 * open; p.mufflerHz = 1300 + 1300 * open; p.cabinHz = 1800 + 1300 * open; p.exhaust = 0.8 + 0.2 * open;
+      p.turbo = n(c.turbo, 50, 0, 160) / 100;
+      p.whistleHz = n(c.whistle, 2600, 1200, 4000);
+      p.backfire = n(c.backfire, 50, 0, 160) / 100;
+      p.rattle = n(c.rattle, 50, 0, 150) / 100;
+      return p;
+    },
     DEFAULT: 'turbo4',
     list: LIST,
     ids: LIST.map(function (p) { return p.id; }),
