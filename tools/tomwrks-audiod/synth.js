@@ -70,6 +70,9 @@
   var BF_HOT_S = 1.4;          // so lange nach Lastende gibt es noch Fehlzündungen (Abgas ist heiß)
   var SPOOL_UP = 0.30, SPOOL_DN = 0.85;   // Lader-Trägheit in s
   var WHISTLE_LEVEL = 0.16;
+  // Boxenschutz (0 aus, 1 normal, 2 stark): Ganz am Ende wird der Tiefton (unter PROT_HZ) auf PROT_LOW begrenzt und alles unter
+  // 35 Hz entfernt – das hebt die Membranen weit aus, ohne dass man viel hört. PROT_TOP: Pegel insgesamt.
+  var PROT_HZ = 140, PROT_LOW = [1, 0.42, 0.26], PROT_TOP = [1, 0.92, 0.65];
   var DUCK_GAIN = 0.25;      // abgesenkt (Telefon, Ansage): ~-12 dB
   var LIM_FROM = 0.9, LIM_SLOPE = 0.45;
   var COMP_T = 0.15, COMP_EXP = 0.667, COMP_MAKEUP = 3.0;
@@ -165,7 +168,7 @@
       enabled: true, profile: Profiles.DEFAULT,
       volume: 0.6, intensity: 0.7, sport: false, duck: false, mode: null, hold: false,
       speedVol: 4, startSound: true, bassDb: 0, barkPct: 1, shiftEffect: true,
-      custom: null, loudDb: 0, masterDb: 0, subDb: 0, react: 1, rattlePct: 1, turboPct: 1, backfirePct: 1,
+      custom: null, protect: 0, loudDb: 0, subDb: 0, react: 1, rattlePct: 1, turboPct: 1, backfirePct: 1,
       carIdle: 800, carRedline: 4800
     };
     this.target = { rpm: 800, load: 0, speed: 0, overrun: false };
@@ -208,6 +211,8 @@
     this.fSub = new Biquad(); this.fBass = new Biquad(); this.fTop = new Biquad(); this.topDb = 0;
     this.fGuard.set('lp', 6500, 0.71, sr); // nach dem Innenraum-Tiefpass reicht 2. Ordnung
     this.fDc.set('hp', 24, 0.7, sr);
+    this.fProt = new Biquad(); this.fProt.set('hp', 35, 0.7, sr); this.kPr = onePole(PROT_HZ, sr);
+    this.prL1 = 0; this.prL2 = 0; this.prEnv = 0; this.prG = 1; this.prTop = 1;
     this.fRat.set('hp', 170, 0.7, sr); this.fRat2.set('lp', 1000, 0.7, sr); this.kRatLp = 1 - Math.exp(-2 * Math.PI * 240 / sr);
 
     this._setProfile(this.cfg.profile);
@@ -263,6 +268,7 @@
     this.nz1 = 0; this.nz2 = 0;
     this.cycVar = 0; this.bump = 0; this.vib1 = 0; this.vib2 = 0; this.combS = 0.2;
     this.fBass.reset(); this.fSub.reset(); this.fTop.reset(); this.fRat.reset(); this.fRat2.reset(); this.ratLp = 0; this.ratEnv = 0; this.bovT = -1; this.bgEnv = 0; this.bgQ = [];
+    this.fProt.reset(); this.prL1 = 0; this.prL2 = 0; this.prEnv = 0; this.prG = 1;
     var fl = [this.fMuff, this.fCabin, this.fCabin2, this.fBoom, this.fGuard, this.fDc];
     for (var i = 0; i < fl.length; i++) fl[i].reset();
   };
@@ -288,6 +294,9 @@
     this.cfg.speedVol = clamp(finite(+this.cfg.speedVol, 4), 0, 8);
     this.cfg.bassDb = clamp(finite(+this.cfg.bassDb, 0), -8, 18);
     this.cfg.subDb = clamp(finite(+this.cfg.subDb, 0), 0, 12);
+    this.cfg.protect = Math.round(clamp(finite(+this.cfg.protect, 0), 0, 2));
+    // Fehlzündungen ausgeschaltet: auch schon geplante Nachknaller nicht mehr spielen
+    if (this.cfg.backfirePct === 0 || this.cfg.backfirePct === '0') this.bgQ = [];
     this.cfg.react = clamp(finite(+this.cfg.react, 1), 0.4, 2);
     this.cfg.loudDb = clamp(finite(+this.cfg.loudDb, 0), 0, 18);
     this.cfg.rattlePct = clamp(finite(+this.cfg.rattlePct, 1), 0, 2);
@@ -594,6 +603,9 @@
     var ratOn = this.ratMix > 0.002, ratMix = this.ratMix, ratLp = this.ratLp, ratEnv = this.ratEnv, kRatLp = this.kRatLp, fRat = this.fRat, fRat2 = this.fRat2;
     var wAmp = this.wAmp, wInc = this.wInc, wPhase = this.wPhase, bovLev = this.bovLev || 0;
     var bgEnv = this.bgEnv, bgPh = this.bgPh, bgF = this.bgF, bgK = Math.exp(-1 / (this.sr * 0.07)), outG = Math.pow(10, this.cfg.loudDb / 40);
+    var prot = this.cfg.protect, prOn = prot > 0 || this.prTop < 0.999, prLow = PROT_LOW[prot], prTopT = PROT_TOP[prot], prTop = this.prTop, fProt = this.fProt;
+    var kPr = this.kPr, prL1 = this.prL1, prL2 = this.prL2, prEnv = this.prEnv, prG = this.prG;
+    var prA = 1 - Math.exp(-1 / (this.sr * 0.002)), prR = 1 - Math.exp(-1 / (this.sr * 0.15)), prS = 1 - Math.exp(-1 / (this.sr * 0.05));
     var seed = this.seed | 0, peak = 0, pre = 0, bad = false;
     var k, j, r, white, nz1 = this.nz1, nz2 = this.nz2, in0, in1, y, s, a, o = off * 2, e, d, step, hi;
     var bump = this.bump, bumpK = 1 - 1 / (this.sr * 0.08);
@@ -690,10 +702,20 @@
         s = s * (1 - 0.6 * (wAmp > 0.2 ? 0.2 : wAmp)) + fx;   // etwas Platz für den Pfeifton im dichten Klang
         if (s > 0.8 || s < -0.8) s = softLimit(s);
       }
+      if (prOn) {
+        s = fProt.run(s);
+        prL1 += (s - prL1) * kPr; prL2 += (prL1 - prL2) * kPr;
+        a = prL2 < 0 ? -prL2 : prL2; prEnv += (a - prEnv) * (a > prEnv ? prA : prR);
+        e = prEnv > prLow ? prLow / prEnv : 1; prG += (e - prG) * (e < prG ? prA : prR);
+        prTop += (prTopT - prTop) * prS;
+        s = (s - prL2 * (1 - prG)) * prTop;
+        if (s > 0.8 || s < -0.8) s = softLimit(s);
+      }
       out[o++] = s; out[o++] = s;
       a = s < 0 ? -s : s;
       if (a > peak) peak = a;
     }
+    this.prL1 = prL1; this.prL2 = prL2; this.prEnv = prEnv; this.prG = prG; this.prTop = prTop;
     this.ratLp = ratLp; this.ratEnv = ratEnv; this.wPhase = wPhase; this.bgEnv = bgEnv; this.bgPh = bgPh;
     this.phase = phase; this.dist = dist; this.next = next; this.bump = bump;
     this.nz1 = nz1; this.nz2 = nz2;

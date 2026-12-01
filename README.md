@@ -34,13 +34,11 @@ Was gegenüber dem Original dazugekommen ist:
   Ablassventil und der Lader fällt flatternd ab.
 - **Scheppern:** Der Bass wird hart begrenzt, die Oberwellen (200–1000 Hz) klingen wie ein scheppernder Auspuff und
   eine scheppernde Karosserie.
-- **Viel lauter:** Die neue **Lautstärke-Reserve** (bis +18 dB) macht den Klang dichter und lauter, auch über 100 %;
-  der **Bass** geht bis +12 dB. (Mehr als digitales Maximum geht nicht: Die Reserve verdichtet, ab etwa +12 dB wird es
-  hörbar hart.)
-- **Noch lauter und mehr Einstellungen:** Neuer **Ausgangspegel** (bis +12 dB am Ausgang, ein Begrenzer fängt Spitzen weich ab), **Bass** bis +18 dB, **Tiefbass (Sub)** um 50 Hz, **Ansprechverhalten** (wie direkt der Sound der Drehzahl folgt). Standard: Reserve +6 dB, Ausgangspegel +6 dB.
-- **XTREME:** Experimenteller Sound als erstes Profil: 8,4 l tief, dreht bis 9000, offene Anlage, riesiger Lader mit Ablassen, Dauerfeuer im Schub.
-- **Custom:** Eigener Sound; in den Einstellungen unter „Custom-Sound“ stellst du Zylinder, Hubraum, Drehzahl, Bass, Härte, Rauheit, Bellen, Auspuff, Turbo, Feuern und Scheppern selbst ein.
-- **Auto-Lautstärke:** Der Motorsound folgt jetzt standardmäßig dem Lautstärkeknopf des Autos; unter „Motorsound und Auto-Lautstärke“ lässt sich der Ausgleich (gleich laut bei jeder Knopfstellung) wieder zuschalten.
+- **Lautstärke und Bass:** je eine Einstellung mit klaren Stufen; der **Boxenschutz** begrenzt den Tiefbass bei Vollgas.
+- **Auto-Lautstärke:** Der Motorsound folgt standardmäßig dem Lautstärkeknopf des Autos (Gruppe „Auto und Musik“).
+- **XTREME:** experimentelles Profil: tief, dreht bis 9000, offene Anlage, großer Lader, viele Fehlzündungen.
+- **Custom:** Kachel antippen, 13 Regler direkt auf der Seite einstellen.
+- **Turbo** und **Pops** lassen sich auf der Seite an- und ausschalten.
 - **Weniger Verzögerung:** Der Sound folgt Drehzahl und Last schneller, der Vorlauf im Dienst ist knapper, und die App
   rechnet die Drehzahl um einstellbare 0–200 ms voraus (**Verzögerung ausgleichen**).
 
@@ -68,6 +66,8 @@ Der Rest ist das, was Sound Drive schon konnte:
 | **V8 Brutal** | Offene Anlage: donnernd, Fehlzündungen im Schub, scheppernder Bass. |
 | **Track V10** | Voller, dichter Zehnzylinder. |
 | **Grand V12** | Seidig und mächtig, singt oben heraus. |
+| **XTREME** | Experimentell: tief, hochdrehend, Turbo, Flammen. |
+| **Custom** | Selbst eingestellt. |
 
 **Hörproben** (so, wie sie im Auto ankommen: 24 kHz mono; Leerlauf, Vollgas bis 4800 U/min, Schub, Konstantfahrt,
 Teillast): [B58](docs/audio/tomwrks_b58_24k.wav) · [B58 Brutal](docs/audio/tomwrks_b58x_24k.wav) ·
@@ -75,18 +75,12 @@ Teillast): [B58](docs/audio/tomwrks_b58_24k.wav) · [B58 Brutal](docs/audio/tomw
 
 ### Einstellungen
 
-- **Sound aktiv**, **Sound-Profil**, **Lautstärke** 0–100 % (auch auf der Seite per Antippen/Ziehen), **Ausprägung**
-  (wie stark der Sound mit der Last aufmacht), Sport-Boost, stumm im Stand
-- **Schalteffekt** (Hochschalten unter Last): an/aus, Standard an
-- **Lautstärke-Reserve** (Standard +3 dB), **Scheppern**, **Fehlzündungen**, **Turbo** (je 0–200 % des Profilwerts),
-  **Bass** bis +12 dB
-- **Verzögerung ausgleichen** (Experten, Standard 100 ms): wie weit die Drehzahl vorausgerechnet wird
-- **Sound folgt dem Fahrmodus**, **Tempo-Lautstärke** (+2/+4/+6 dB bei 130 km/h), **Startsound**
-- **Klang anpassen:** Bass (Dröhnen) ±6 dB und Auspuff-Bellen 50–150 %
-- **Motor anpassen:** Leerlauf- und Abregeldrehzahl sowie maximales Drehmoment des eigenen Motors
-- **Lautstärkeknopf, Telefon/Ansagen, Radio, Abgleich:** wie im Original – CarPlay-Musik wird direkt gemischt, sonst läuft
-  der Motorsound als Overlay; bei Telefon und Ansagen wird er abgesenkt
-- **Experten:** Tonweg und Lastquelle
+- **Erste Seite:** Sound aktiv, Profil, Lautstärke, Maximale Lautstärke, Bass, Boxenschutz, Turbo-Sound, Pops and Bangs,
+  Unterbrechung beim Hochschalten, Startsound, stumm im Stand, leiser bei Telefon/Ansagen
+- **Auto und Musik**, **Motor anpassen**, **Experten:** alles Übrige
+- Alle Klang-Einstellungen wirken sofort, auch während der Fahrt (Tests: `test_autostart.js`, `test_tomwrks_route.js`)
+- **Keine Ansteuerung einzelner Lautsprecher:** Der Overlay-Weg ist mono, der Weg über die Musik stereo; die Verteilung
+  auf vorn und hinten macht der Verstärker.
 - **Testsound** (9 s) und **Audio-Diagnose** (Ampel-Karten, technische Details, QR-Log) auf der App-Seite
 
 ### So kommt der Ton in die Lautsprecher
@@ -118,8 +112,8 @@ sonst spielen zwei Motorsounds über denselben Audiokanal – die andere in den 
 
 | Komponente | Version |
 |---|---|
-| TomWrks Sound (App) | 1.0.0 |
-| TomWrks Sound Audio (Tool) | 1.0.0 |
+| TomWrks Sound (App) | 1.1.0 |
+| TomWrks Sound Audio (Tool) | 1.1.0 |
 
 Nur für **iDrive 7** (`"mguHmi": ["ID7"]`). Neu und im Auto noch nicht bestätigt sind Gangsignal, Schalteffekt und das
 B58-Profil – das Grundgerüst (Tonweg, Dienst, Synthese) stammt unverändert aus Sound Drive.

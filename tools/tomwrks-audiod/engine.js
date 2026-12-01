@@ -415,7 +415,7 @@ Engine.prototype.configure = function (cfg) {
   this.synth.configure(cfg);
   // Testsound hat "Stumm" kurz aufgehoben, und jetzt schaltet jemand den Ton an: nach dem Test nicht wieder stumm
   if (this._testUnmuted && this.synth.cfg.enabled) this._testUnmuted = false;
-  if (cfg && 'outDb' in cfg) { this.outDb = isFinite(+cfg.outDb) ? Math.max(-40, Math.min(24, +cfg.outDb)) : 0; this.out.level(this.outDb + this._lift() + this._master()); }
+  if (cfg && 'outDb' in cfg) { this.outDb = isFinite(+cfg.outDb) ? Math.max(-40, Math.min(15, +cfg.outDb)) : 0; this.out.level(this.outDb + this._lift()); }
   if (cfg && 'steady' in cfg) this.steady = !!cfg.steady;
   if (cfg && 'mixProbe' in cfg) this.setProbes(cfg.mixProbe);
   if (cfg && cfg.device && cfg.device !== this.device) this.setDevice(cfg.device);
@@ -501,15 +501,9 @@ Engine.prototype.stop = function () {
   this.out.stop();
 };
 
-/** Master-Pegel (Einstellung "Ausgangspegel"): Anhebung am Ausgang, der Begrenzer im Player fängt Spitzen weich ab. */
-Engine.prototype._master = function () {
-  const m = +this.synth.cfg.masterDb;
-  return isFinite(m) ? Math.max(0, Math.min(12, m)) : 0;
-};
-
 /** Oben im Drehzahlband bis LIFT_DB lauter, am Ausgang: Die Synthese selbst ist dort schon am Anschlag. In 0,25-dB-Schritten. */
 Engine.prototype._lift = function () {
-  if (this.steady) return 0;
+  if (this.steady || this.synth.cfg.protect > 0) return 0;   // Boxenschutz: nicht noch einmal anheben
   const s = this.synth, x = Math.max(0, Math.min(1, (s.rpm / s.profile.maxRpm - 0.45) / 0.4));
   return Math.round(LIFT_DB * x * x * (3 - 2 * x) * 4) / 4;
 };
@@ -594,7 +588,7 @@ Engine.prototype._tick = function () {
   }
   // Synthese direkt in der Rate des Kanals (24 kHz: halbe Rechenzeit, kein Umrechnen)
   if (synth.sr !== RATE / step) this._rebuildSynth(RATE / step);
-  out.level(this.outDb + this._lift() + this._master());
+  out.level(this.outDb + this._lift());
   const gain = isMix(out.opts.device) ? MIX_BASE : 1;
   while (due >= step && !out.blocked && out.child) {
     let n = Math.min(due, MAX_CHUNK);

@@ -80,7 +80,7 @@ const KNOB_SETTLE_MS = 2500;
 const AUDIBLE_AFTER_MS = 8000;
 // Ausgleich: Bei dieser Auto-Lautstärke gilt der Regler der App unverändert; je Stufe am Knopf wird gegengeregelt.
 // Grenzen: lauter als der Kanal geht nicht (leise Musik), leiser immer.
-const COMP_REF = 25, COMP_MAX_DB = 20, COMP_MIN_DB = -36;
+const COMP_REF = 25, COMP_MAX_DB = 14, COMP_MIN_DB = -36;
 const COMP_STABLE_MS = 4000;   // so lange unverändert gilt auch ein Wert, der nicht nach Knopf aussah
 const COMP_JUMP_MS = 500;      // großer Sprung ohne Ansage (schnell gedreht): so lange unverändert
 const LOST_MAX_MS = 20000;     // Verbindung bricht immer gleich wieder ab: Pause wächst bis dahin

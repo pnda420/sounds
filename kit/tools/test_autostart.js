@@ -67,7 +67,8 @@ async function until(what, fn, ms) {
   // Einstellungen aus app.json, wie sie das Kit liefert
   const spec = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/tomwrks_sound/app.json'), 'utf8')), values = {};
   spec.settings.forEach((x) => { values[x.key] = x.default; });
-  const settings = { get: (k) => values[k], set(k, v) { values[k] = v; }, onChange() {} };
+  const subs = [];
+  const settings = { schema: spec.settings, get: (k) => values[k], set(k, v) { values[k] = v; subs.forEach((fn) => fn(k, v)); }, onChange(fn) { subs.push(fn); } };
   await impl.background({ app, log, settings, signals, spec, dataDir: dir });
   // Head Unit noch nicht so weit: kein Dienst, kein Audiomanager, kein Drehzahl-Dienst
   await new Promise((ok) => setTimeout(ok, 700));
@@ -95,6 +96,13 @@ async function until(what, fn, ms) {
   am.conns = am.conns.filter((c) => c.sourceID !== 266);
   assert.ok(got.config[got.config.length - 1].cfg.enabled, 'Sound an');
   await until('Zeiten stehen im Log', () => ['App (AUTOSTART)', 'erste Drehzahl', 'Audio-Dienst verbunden', 'Tonweg hörbar', 'Ton läuft'].every((t) => lines.some((l) => l.indexOf('tomwrks: Start: ' + t) === 0)), 3000);
+  // Einstellungen ändern: kommt sofort beim Dienst an, ohne App-Seite
+  const live = [['volume', 40, (c) => c.volume === 0.4], ['loud', 3, (c) => c.loudDb === 18], ['bass', 3, (c) => c.bassDb === 14 && c.subDb === 8], ['protect', 2, (c) => c.protect === 2],
+    ['turboOn', false, (c) => c.turboPct === 0], ['popsOn', false, (c) => c.backfirePct === 0], ['turboOn', true, (c) => c.turboPct === 1], ['popsOn', true, (c) => c.backfirePct === 1],
+    ['profile', 'xtreme', (c) => c.profile === 'xtreme'], ['profile', 'custom', (c) => c.profile === 'custom'], ['speedVol', 0, (c) => c.speedVol === 0],
+    ['shiftEffect', false, (c) => c.shiftEffect === false], ['startSound', false, (c) => c.startSound === false], ['carRedline', 6500, (c) => c.carRedline === 6500], ['carIdle', 700, (c) => c.carIdle === 700],
+    ['cuCyl', 8, (c) => c.custom.cyl === 8], ['cuBackfire', 160, (c) => c.custom.backfire === 160]];
+  for (const [k, v, ok] of live) { settings.set(k, v); await until('live: ' + k + ' = ' + v, () => ok(lastCfg()), 500); }
   clearInterval(rpm);
   app.emit('shutdown');
   await until('Beenden gibt den Tonweg frei', () => am.conns.length === 0, 200);

@@ -717,7 +717,8 @@ test('Einstellungen der neuen Funktionen vorhanden', () => {
   const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/tomwrks_sound/app.json'), 'utf8'));
   const by = Object.fromEntries(j.settings.map((x) => [x.key, x]));
   assert.strictEqual(by.speedVol.default, 4); assert.strictEqual(by.startSound.default, true);
-  ['bassDb', 'bark'].forEach((k) => assert.strictEqual(by[k].group, 'Klang anpassen'));
+  assert.ok(j.settings.filter((x) => !x.hidden && !x.group).length <= 12, 'erste Seite bleibt kurz');
+  ['intensity', 'sport', 'loudDb', 'masterDb', 'bassDb', 'subDb', 'react', 'bark', 'rattle'].forEach((k) => assert.ok(!by[k], k + ' ist weg'));
   assert.ok(!by.hiss, 'kein Zischen-Regler mehr');
 });
 
@@ -1169,7 +1170,7 @@ test('Profile: Namen, Bauart, Umstellung gelöschter Sounds', () => {
   const texts = [];
   const g = { rect() {}, rrect() {}, line() {}, arc() {}, text(t) { texts.push(String(t)); } };
   UI.draw(g, { profiles: Profiles.list, profile: 'boxer6', rpm: 2950, speed: 87, volume: 0.8, enabled: true, wide: true, audio: { ok: true, text: 'x' } });
-  assert.ok(texts.includes('Boxer · 6 Zylinder') && !texts.some((t) => /turbo/i.test(t)), 'Bauart: ' + texts.filter((t) => /Zylinder/.test(t)));
+  assert.ok(texts.includes('Boxer · 6 Zylinder') && !texts.some((t) => /turbo/i.test(t) && !/^Turbo (an|aus)$/.test(t)), 'Bauart: ' + texts.filter((t) => /Zylinder/.test(t)));
   // Mitte des Drehzahlmessers: Tempo, keine ausgeschriebene Drehzahl
   assert.ok(texts.includes('87') && texts.includes('km/h') && !texts.some((t) => /2950|1\/min/.test(t)), texts.join('|'));
   const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/tomwrks_sound/app.json'), 'utf8'));
@@ -1351,7 +1352,7 @@ test('Ausgleich: Motorsound bleibt beim Drehen gleich laut; Ansagen zählen nich
     assert.strictEqual(r.compDb(), -3, 'lauter gedreht: sofort gegengeregelt');
     am.vol = 20; await tick(400); assert.strictEqual(r.compDb(), -3, 'großer Sprung: erst nach einer Weile');
     await tick(CarRoute.COMP_STABLE_MS + 400); assert.strictEqual(r.compDb(), 5);
-    am.vol = 0; await tick(CarRoute.COMP_STABLE_MS + 400); assert.strictEqual(r.compDb(), 20, 'nach oben begrenzt');
+    am.vol = 0; await tick(CarRoute.COMP_STABLE_MS + 400); assert.strictEqual(r.compDb(), 14, 'nach oben begrenzt');
     am.vol = 25; await tick(CarRoute.COMP_STABLE_MS + 400);
     // Navi-Ansage: das Auto zeigt deren Lautstärke
     am.conns.push({ mainConnectionID: 8, sourceID: 285, sinkID: 1024, connectionState: 2 }); am.vol = 21;
@@ -1650,7 +1651,7 @@ test('Repository: kein BMW-SDK, IDs und Manifeste stimmen, jedes gelesene Signal
   const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
   assert.strictEqual(app.id, 'tomwrks_sound'); assert.strictEqual(tool.id, 'tomwrks-audiod');
   assert.strictEqual(app.title, 'TomWrks Sound'); assert.strictEqual(app.loggingId, 'TWSD');
-  assert.strictEqual(app.version, '1.0.0'); assert.strictEqual(tool.version, '1.0.0'); assert.deepStrictEqual(app.requires, { 'tomwrks-audiod': '1.0.0' });
+  assert.strictEqual(app.version, '1.1.0'); assert.strictEqual(tool.version, '1.1.0'); assert.deepStrictEqual(app.requires, { 'tomwrks-audiod': '1.1.0' });
   assert.deepStrictEqual(app.mguHmi, ['ID7']); assert.deepStrictEqual(tool.mguHmi, ['ID7']);
   assert.deepStrictEqual(repo.apps.mguHmi, ['ID7']);
   assert.deepStrictEqual(repo.tools.map((t) => [t.id, t.path, t.mguHmi]), [['tomwrks-audiod', 'tools/tomwrks-audiod', ['ID7']]]);
@@ -1813,20 +1814,60 @@ test('Reaktion: Drehzahlsprung kommt in unter 70 ms an, Vorhersage der App ist e
   assert.ok(a100 > 50 && a200 > a100 * 1.5, 'Vorhersage wirkt: ' + a100.toFixed(0) + ' / ' + a200.toFixed(0) + ' U/min voraus');
 });
 
-test('Einstellungen: Lautstärke-Reserve, Scheppern, Fehlzündungen, Turbo, Vorhersage in app.json und an den Dienst durchgereicht', () => {
+// Läuft schon (Vollgas, dann Schub), dann wird die Einstellung geändert: Der Ton muss sich ohne Profilwechsel ändern
+function liveRun(id, base, change) {
+  const s = new Synth(24000), n = 24000 * 8, out = new Float32Array(n), f = new Float32Array(480);
+  s.configure(Object.assign({ profile: id, volume: 0.8 }, base)); s._setProfile(id); s.pending = null; s._reset();
+  for (let i = 0; i < n; i += 240) {
+    const t = i / 24000, u = t % 2;
+    if (t === 3 && change) s.configure(Object.assign({ profile: id }, change));
+    s.setParams(u < 1.4 ? { rpm: 2500 + 1500 * u, load: 1, speed: 80, overrun: false } : { rpm: 4400 - 1000 * (u - 1.4), load: 0, speed: 80, overrun: true });
+    s.render(f, 240); for (let k = 0; k < 240; k++) out[i + k] = f[2 * k];
+  }
+  return out;
+}
+test('Einstellungen wirken sofort, ohne den Sound umzuschalten', () => {
+  const custom = { cyl: 6, disp: 3, maxRpm: 6500, boomHz: 66, boomDb: 8, drive: 2, rasp: 30, bark: 100, open: 70, turbo: 50, whistle: 2600, backfire: 50, rattle: 50 };
+  const differs = (id, base, change, what) => {
+    const a = liveRun(id, base, null), b = liveRun(id, base, change);
+    let d = 0, e = 0; for (let i = 24000 * 4; i < a.length; i++) { d += (a[i] - b[i]) * (a[i] - b[i]); e += a[i] * a[i]; }
+    assert.ok(b.every((v) => v === v && Math.abs(v) <= 1), what + ': sauber');
+    assert.ok(Math.sqrt(d / e) > 0.005, what + ' ändert den laufenden Ton: ' + Math.sqrt(d / e).toFixed(4));
+  };
+  [{ volume: 0.4 }, { loudDb: 18 }, { bassDb: 14 }, { subDb: 8 }, { protect: 2 }, { turboPct: 0 }, { backfirePct: 0 }].forEach((c) => differs('xtreme', { protect: 1 }, c, JSON.stringify(c)));
+  const other = { cyl: 8, disp: 6.2, maxRpm: 8500, boomHz: 40, boomDb: 16, drive: 4, rasp: 100, bark: 0, open: 0, turbo: 160, whistle: 4000, backfire: 160, rattle: 150 };
+  Object.keys(other).forEach((k) => differs('custom', { custom }, { custom: Object.assign({}, custom, { [k]: other[k] }) }, 'Custom ' + k));
+});
+
+test('Turbo und Pops abgeschaltet: wirklich weg, auch in XTREME', () => {
+  for (const [cfg, f] of [[{ turboPct: 0 }, (s) => s.wAmp + s.bovLev], [{ backfirePct: 0 }, (s) => s.bgEnv + s.bgQ.length]]) {
+    let on = 0, off = 0;
+    runFx('xtreme', 8, LIFT, {}, (s) => { on = Math.max(on, f(s)); });
+    runFx('xtreme', 8, LIFT, cfg, (s) => { off = Math.max(off, f(s)); });
+    assert.ok(on > 0.01 && off === 0, JSON.stringify(cfg) + ' an ' + on + ' aus ' + off);
+  }
+});
+
+test('Boxenschutz: bei Vollgas deutlich weniger Tiefbass, Mitten bleiben', () => {
+  for (const id of ['xtreme', 'b58x', 'v8', 'turbo4']) {
+    const e = (p) => { const r = runFx(id, 4, () => ({ rpm: 3000, load: 1, speed: 80 }), { volume: 1, bassDb: 14, subDb: 8, loudDb: 9, protect: p, turboPct: 0, backfirePct: 0 }); assert.ok(r.peak <= 1); return [bandE(r.out, 2, 4, 25, 110), bandE(r.out, 2, 4, 200, 800)]; };
+    const a = e(0), b = e(1), c = e(2);
+    assert.ok(b[0] < a[0] && c[0] < b[0], id + ' Bass ' + a[0].toFixed(5) + ' / ' + b[0].toFixed(5) + ' / ' + c[0].toFixed(5));
+    assert.ok(b[1] > a[1] * 0.35, id + ' Mitten ' + (b[1] / a[1]).toFixed(2));
+  }
+});
+
+test('Custom einstellen: Regler passen auf die Seite, stehen in app.json und überlappen nicht', () => {
+  const UI = require(path.join(ROOT, 'apps/tomwrks_sound/ui.js'));
   const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/tomwrks_sound/app.json'), 'utf8'));
-  const main = fs.readFileSync(path.join(ROOT, 'apps/tomwrks_sound/main.js'), 'utf8');
-  const get = (k) => app.settings.find((x) => x.key === k);
-  assert.deepStrictEqual(get('loudDb').options.map((o) => o[0]), [0, 3, 6, 9, 12, 15, 18]);
-  assert.deepStrictEqual(get('bassDb').options.map((o) => o[0]).slice(-3), [14, 16, 18]);
-  ['rattle', 'backfire', 'turbo'].forEach((k) => { assert.strictEqual(get(k).default, 100); assert.ok(get(k).options.some((o) => o[0] === 0) && get(k).options.some((o) => o[0] === 200), k); });
-  assert.strictEqual(get('predictMs').default, 120);
-  [['loudDb', 'loudDb'], ['rattle', 'rattlePct'], ['backfire', 'backfirePct'], ['turbo', 'turboPct']].forEach(([setting, cfg]) => {
-    assert.ok(new RegExp(cfg + ': num\\(g\\(\'' + setting + '\'\\)').test(main), cfg + ' wird an den Dienst geschickt');
-    assert.ok(Object.prototype.hasOwnProperty.call(new Synth(24000).cfg, cfg), cfg + ' kennt der Synthesizer');
-  });
-  assert.ok(/predictMs: num\(g\('predictMs'\), 120\)/.test(main));
-  ['b58x', 'v8x'].forEach((id) => assert.ok(get('profile').options.some((o) => o[0] === id)));
+  UI.CUSTOM.forEach((x) => { const o = app.settings.find((y) => y.key === x.key); assert.ok(o && o.hidden && o.options.some((v) => v[0] === o.default), x.key); });
+  for (const wide of [false, true]) {
+    const h = UI.hitsEdit(wide);
+    h.forEach((a, i) => { assert.ok(a.x + a.w <= (wide ? 1600 : 1140) && a.y + a.h <= 516 && a.w >= 60 && a.h >= 60, a.key);
+      h.slice(i + 1).forEach((b) => assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, a.key + ' ' + b.key)); });
+  }
+  const t = UI.hits(Profiles.list, false).filter((x) => x.act === 'toggle').map((x) => x.arg);
+  assert.deepStrictEqual(t, ['turboOn', 'popsOn']);
 });
 
 (async () => {

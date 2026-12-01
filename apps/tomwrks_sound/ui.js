@@ -52,7 +52,47 @@
   function setWide(wide) { X1 = wide ? X1_WIDE : X1_NARROW; VX = X1 - VOLW; CW = (VX - VGAP - X0 - (COLS - 1) * GAP) / COLS; }
   // mehr als 8 Profile: eine Reihe mehr, die Knöpfe werden entsprechend niedriger (Höhe bleibt gleich)
   // mehr als 10 Profile: drei Knöpfe je Reihe, damit es bei vier Reihen bleibt
-  function setRows(n) { COLS = n > 10 ? 3 : 2; CW = (VX - VGAP - X0 - (COLS - 1) * GAP) / COLS; ROWS = Math.max(4, Math.ceil(n / COLS)); CH = (BOTTOM - CHIP_Y - (ROWS - 1) * RGAP) / ROWS; }
+  // zwei Felder mehr: Turbo und Pops an/aus
+  function setRows(n) { n += TOGGLES.length; COLS = n > 10 ? 3 : 2; CW = (VX - VGAP - X0 - (COLS - 1) * GAP) / COLS; ROWS = Math.max(4, Math.ceil(n / COLS)); CH = (BOTTOM - CHIP_Y - (ROWS - 1) * RGAP) / ROWS; }
+  var TOGGLES = [{ key: 'turboOn', name: 'Turbo' }, { key: 'popsOn', name: 'Pops' }];
+  // Regler des Custom-Sounds (Werte: app.json)
+  var CUSTOM = [['cuCyl', 'Zylinder'], ['cuDisp', 'Hubraum'], ['cuMaxRpm', 'Drehzahl'], ['cuBoomDb', 'Bass'], ['cuBoomHz', 'Basslage'], ['cuDrive', 'Härte'], ['cuRasp', 'Rauheit'],
+    ['cuBark', 'Bellen'], ['cuOpen', 'Auspuff'], ['cuTurbo', 'Turbo'], ['cuWhistle', 'Turbo-Ton'], ['cuBackfire', 'Pops'], ['cuRattle', 'Scheppern']].map(function (x) { return { key: x[0], label: x[1] }; });
+  var EB = 60;   // Breite der Knöpfe − und +
+  function editRect(i) {
+    var gap = 12, w = (X1 - X0 - 2 * gap) / 3, h = (BOTTOM - CHIP_Y - 4 * RGAP) / 5;
+    return { x: X0 + (i % 3) * (w + gap), y: CHIP_Y + Math.floor(i / 3) * (h + RGAP), w: w, h: h, r: 8 };
+  }
+  function hitsEdit(wide) {
+    setWide(!!wide);
+    var out = [], i, q, n = CUSTOM.length;
+    for (i = 0; i < n; i++) {
+      q = editRect(i);
+      out.push({ key: 'e-' + i, act: 'edit', arg: { key: CUSTOM[i].key, d: -1 }, x: q.x, y: q.y, w: EB, h: q.h, r: 8 });
+      out.push({ key: 'e+' + i, act: 'edit', arg: { key: CUSTOM[i].key, d: 1 }, x: q.x + q.w - EB, y: q.y, w: EB, h: q.h, r: 8 });
+    }
+    q = editRect(n); out.push({ key: 'e-reset', act: 'editReset', arg: null, x: q.x, y: q.y, w: q.w, h: q.h, r: 8 });
+    q = editRect(n + 1); out.push({ key: 'e-close', act: 'editClose', arg: null, x: q.x, y: q.y, w: q.w, h: q.h, r: 8 });
+    return out;
+  }
+  function drawEdit(g, s) {
+    var i, q, m, n = CUSTOM.length;
+    g.text('Custom-Sound', X0, 82, 34, C.text, 'left', 'light');
+    g.line(X0, 96, X1, 96, 1.5, C.edge); g.line(X0, 96, X0 + 96, 96, 3, C.accent);
+    for (i = 0; i < n; i++) {
+      q = editRect(i); m = q.y + q.h / 2;
+      tile(g, q.x, q.y, q.w, q.h, q.r, C.panel, C.edge);
+      g.line(q.x + 20, m, q.x + EB - 18, m, 3, C.text);
+      g.line(q.x + q.w - EB + 18, m, q.x + q.w - 20, m, 3, C.text);
+      g.line(q.x + q.w - EB / 2 - 1, m - 11, q.x + q.w - EB / 2 - 1, m + 11, 3, C.text);
+      g.text(CUSTOM[i].label, q.x + q.w / 2, q.y + 27, 16, C.dim, 'center', 'light');
+      g.text(s.edit[i], q.x + q.w / 2, q.y + 56, 21, C.text, 'center', 'light');
+    }
+    q = editRect(n); tile(g, q.x, q.y, q.w, q.h, q.r, C.panel, C.edge);
+    g.text('Zurücksetzen', q.x + q.w / 2, q.y + q.h / 2 + 8, 21, C.text, 'center', 'light');
+    q = editRect(n + 1); g.rrect(q.x, q.y, q.w, q.h, q.r, C.accent);
+    g.text('Fertig', q.x + q.w / 2, q.y + q.h / 2 + 8, 23, '#ffffff', 'center', false);
+  }
   function chipRect(i) {
     return { x: X0 + (i % COLS) * (CW + GAP), y: CHIP_Y + Math.floor(i / COLS) * (CH + RGAP), w: CW, h: CH, r: 8 };
   }
@@ -63,6 +103,10 @@
     for (i = 0; i < profiles.length; i++) {
       c = chipRect(i);
       out.push({ key: 'profile:' + profiles[i].id, act: 'profile', arg: profiles[i].id, x: c.x, y: c.y, w: c.w, h: c.h, r: c.r });
+    }
+    for (i = 0; i < TOGGLES.length; i++) {
+      c = chipRect(profiles.length + i);
+      out.push({ key: 'toggle:' + TOGGLES[i].key, act: 'toggle', arg: TOGGLES[i].key, x: c.x, y: c.y, w: c.w, h: c.h, r: c.r });
     }
     out.push({ key: 'vol+', act: 'vol', arg: 1, x: VX, y: CHIP_Y, w: VOLW, h: VB, r: 8 });
     out.push({ key: 'vol-', act: 'vol', arg: -1, x: VX, y: BOTTOM - VB, w: VOLW, h: VB, r: 8 });
@@ -88,8 +132,8 @@
     if (!clamp && (x < VX - 16 || x > X1 + 8 || y < CHIP_Y + VB + 4 || y > BOTTOM - VB - 4)) return -1;
     return Math.max(0, Math.min(1, (T1 - y) / (T1 - T0)));
   }
-  function hitAt(profiles, x, y, diag, wide) {
-    var h = diag ? hitsDiag(!!wide, !!diag.details) : hits(profiles, !!wide);
+  function hitAt(profiles, x, y, diag, wide, edit) {
+    var h = diag ? hitsDiag(!!wide, !!diag.details) : edit ? hitsEdit(!!wide) : hits(profiles, !!wide);
     for (var i = 0; i < h.length; i++) if (x >= h[i].x && x <= h[i].x + h[i].w && y >= h[i].y && y <= h[i].y + h[i].h) return h[i];
     return null;
   }
@@ -154,6 +198,7 @@
     for (var j = 0; j < ls.length; j++) g.text(ls[j], 50, 478 + j * 27, 21, C.dim, 'left', 'light');
 
     if (s.diag) { drawDiag(g, s); return; }
+    if (s.edit) { drawEdit(g, s); return; }
 
     // ---- rechts: aktiver Sound, große Profil-Knöpfe, Lautstärke ----------
     var x0 = X0, x1 = X1, i, cur = null;
@@ -170,6 +215,12 @@
         g.rect(c.x + 4, c.y + 2, c.w - 8, 2, C.hi); // Lichtkante oben
       } else tile(g, c.x, c.y, c.w, c.h, c.r, C.panel, C.edge);
       g.text(s.profiles[i].name, c.x + c.w / 2, c.y + c.h / 2 + 11, s.wide ? 32 : (COLS === 3 ? 21 : 24), active ? '#ffffff' : '#c3ccd7', 'center', active ? false : 'light');
+    }
+
+    for (i = 0; i < TOGGLES.length; i++) {
+      var tr = chipRect(s.profiles.length + i), on = !!s[TOGGLES[i].key];
+      tile(g, tr.x, tr.y, tr.w, tr.h, tr.r, C.bg2, on ? C.ok : C.edge);
+      g.text(TOGGLES[i].name + (on ? ' an' : ' aus'), tr.x + tr.w / 2, tr.y + tr.h / 2 + 11, s.wide ? 28 : 21, on ? C.ok : C.faint, 'center', 'light');
     }
 
     // ---- Lautstärke: senkrechte Leiste rechts – [+] oben, Wert, Regler, [−] unten ----------
@@ -291,5 +342,5 @@
     return out;
   }
 
-  return { W: W, H: H, colors: C, draw: draw, hits: hits, hitsDiag: hitsDiag, hitAt: hitAt, volAt: volAt, DIAG_LINES: DIAG_LINES, X1_NARROW: X1_NARROW, X1_WIDE: X1_WIDE };
+  return { W: W, H: H, colors: C, draw: draw, CUSTOM: CUSTOM, hits: hits, hitsEdit: hitsEdit, hitsDiag: hitsDiag, hitAt: hitAt, volAt: volAt, DIAG_LINES: DIAG_LINES, X1_NARROW: X1_NARROW, X1_WIDE: X1_WIDE };
 });

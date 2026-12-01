@@ -171,7 +171,7 @@
   // Eigener Sound: die Einstellungen (cfg.custom) ersetzen die Werte dieses Profils (siehe synth.js, applyCustom)
   var CUSTOM_LAYOUTS = { 4: I4, 5: I5, 6: I6, 8: V8X, 10: V10, 12: V12 };
   LIST.push({
-    id: 'custom', name: 'Custom', desc: 'Dein Sound: alle Regler in den Einstellungen',
+    id: 'custom', name: 'Custom', desc: 'Dein Sound: Kachel antippen und einstellen',
     layout: I6, displacement: 3.0, idleRpm: 800, maxRpm: 6500, blowdown: 66, flowExp: 0.6,
     headerM: 0.5, headerRatio: 1.14, headerSpread: 0.12,
     pipeM: 2.2, pipeLp: 3200, chamberM: 0.3, mufflerHz: 2400, mufflerQ: 0.9,

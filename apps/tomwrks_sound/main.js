@@ -28,7 +28,7 @@ const CarRoute = require('./car_route');
 const Diagnose = require('./diagnose');
 const Clock = require('./clock');
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 // eigener Reiter "Sound" neben "Settings" im Kopf des Kits (führt aus den Einstellungen zurück)
 const TAB_INFO = { tabs: ['Sound'], sel: 0, badges: [] };
 // Audiomanager-Verbindung: Sie braucht im Auto ~6 s, bis sie hörbar ist (CS_CONNECTED). Darum wird sie schon beim
@@ -38,9 +38,15 @@ const ROUTE_KEEP_MS = 120000;  // so lange nach dem letzten Lebenszeichen (Ton, 
 const BMW_SHOW_MS = 1800;      // so lange bleibt das Fenster für BMWs Lautstärkebalken nach dem letzten Dreh offen
 const WAKE_GAP_MS = 300000;    // so lange ohne Fahrzeugdaten = das Auto hat geschlafen
 const DEFAULTS = {
-  enabled: true, profile: Profiles.DEFAULT, volume: 80, intensity: 70, sport: false,
-  muteParked: false, duck: true, knobMusic: true, radio: true, knobComp: 0, followMode: true, narrow: false, speedVol: 4, startSound: true, shiftEffect: true, cuCyl: 6, cuDisp: 3, cuMaxRpm: 6500, cuBoomHz: 66, cuBoomDb: 8, cuDrive: 2, cuRasp: 30, cuBark: 100, cuOpen: 70, cuTurbo: 50, cuWhistle: 2600, cuBackfire: 50, cuRattle: 50, loudDb: 6, masterDb: 6, subDb: 0, react: 100, rattle: 100, backfire: 100, turbo: 100, predictMs: 120, bassDb: 0, bark: 100, loadSource: 'auto', route: 'auto', knobCal: 'off', bmwVolume: true, maxTorque: 400, carIdle: 800, carRedline: 4800
+  enabled: true, profile: Profiles.DEFAULT, volume: 80, loud: 1, bass: 0, protect: 1, turboOn: true, popsOn: true, shiftEffect: true, startSound: true,
+  muteParked: false, duck: true, knobMusic: true, radio: true, knobComp: 0, followMode: true, narrow: false, speedVol: 4, predictMs: 120, loadSource: 'auto', route: 'auto', knobCal: 'off',
+  bmwVolume: true, maxTorque: 400, carIdle: 800, carRedline: 4800,
+  cuCyl: 6, cuDisp: 3, cuMaxRpm: 6500, cuBoomHz: 66, cuBoomDb: 8, cuDrive: 2, cuRasp: 30, cuBark: 100, cuOpen: 70, cuTurbo: 50, cuWhistle: 2600, cuBackfire: 50, cuRattle: 50
 };
+// Einstellungen "Maximale Lautstärke" (0..3) und "Bass" (-1..3) -> Werte für den Dienst
+const LOUD_DB = [0, 4, 9, 18];
+const BASS_DB = [-5, 0, 4, 8, 14], SUB_DB = [0, 0, 2, 4, 8];
+function pickStep(list, i) { return list[Math.max(0, Math.min(list.length - 1, Math.round(i)))]; }
 
 function setting(settings, key) {
   let v;
@@ -82,8 +88,8 @@ function startCore(host) {
       enabled: bool(g('enabled')) && !parkedMute,
       profile: Profiles.ids.indexOf(String(g('profile'))) >= 0 ? String(g('profile')) : Profiles.DEFAULT,
       volume: Math.min(100, volPreview != null ? volPreview : num(g('volume'), 80)) / 100,
-      intensity: num(g('intensity'), 70) / 100,
-      sport: bool(g('sport')),
+      intensity: 0.7,
+      sport: false,
       carIdle: feedCfg.carIdle,
       carRedline: num(g('carRedline'), 4800),
       route: CarRoute.setting(String(g('route'))) ? String(g('route')) : 'auto',
@@ -93,18 +99,15 @@ function startCore(host) {
       speedVol: num(g('speedVol'), 4),
       startSound: bool(g('startSound')),
       shiftEffect: bool(g('shiftEffect')),
-      bassDb: num(g('bassDb'), 0),
-      loudDb: num(g('loudDb'), 6),
-      masterDb: num(g('masterDb'), 6),
+      bassDb: pickStep(BASS_DB, num(g('bass'), 0) + 1),
+      subDb: pickStep(SUB_DB, num(g('bass'), 0) + 1),
+      loudDb: pickStep(LOUD_DB, num(g('loud'), 1)),
+      protect: num(g('protect'), 1),
+      turboPct: bool(g('turboOn')) ? 1 : 0,
+      backfirePct: bool(g('popsOn')) ? 1 : 0,
       custom: { cyl: num(g('cuCyl'), 6), disp: num(g('cuDisp'), 3), maxRpm: num(g('cuMaxRpm'), 6500), boomHz: num(g('cuBoomHz'), 66), boomDb: num(g('cuBoomDb'), 8),
         drive: num(g('cuDrive'), 2), rasp: num(g('cuRasp'), 30), bark: num(g('cuBark'), 100), open: num(g('cuOpen'), 70), turbo: num(g('cuTurbo'), 50),
-        whistle: num(g('cuWhistle'), 2600), backfire: num(g('cuBackfire'), 50), rattle: num(g('cuRattle'), 50) },
-      subDb: num(g('subDb'), 0),
-      react: num(g('react'), 100) / 100,
-      rattlePct: num(g('rattle'), 100) / 100,
-      backfirePct: num(g('backfire'), 100) / 100,
-      turboPct: num(g('turbo'), 100) / 100,
-      barkPct: num(g('bark'), 100) / 100
+        whistle: num(g('cuWhistle'), 2600), backfire: num(g('cuBackfire'), 50), rattle: num(g('cuRattle'), 50) }
     };
     // Gerät für den Dienst: SmartX-Kanal des Tonwegs
     const rt = CarRoute.route(effRoute);
@@ -167,6 +170,8 @@ function startCore(host) {
   feed.on('mode', m => { driveMode = m; log.info('tomwrks: Fahrmodus ' + m); pushCfg(); });
 
   pushCfg();
+  // jede Änderung einer Einstellung geht sofort an den Dienst (auch ohne offene App-Seite)
+  if (settings && settings.onChange) settings.onChange(() => pushCfg());
   link.connect();
   feed.start();
 
@@ -329,8 +334,6 @@ mgu.run({
       if (!hasOnChange) c.pushCfg();
     };
 
-    if (hasOnChange) ctx.settings.onChange(() => c.pushCfg());
-
     const nextProfile = () => set('profile', Profiles.next(String(get('profile')), 1));
     const changeVolume = steps => {
       if (c.cal()) { c.calAdjust(steps); return; }
@@ -361,9 +364,24 @@ mgu.run({
     ctx.ui.onClick('BTN_DIAG', () => { if (diag) diag = null; else openDiag(); });
     c.link.on('diag', () => refreshDiag(diag));
 
+    // Custom-Sound einstellen (Seite über den Kacheln): Werte und Beschriftung stehen in app.json (dort "hidden")
+    let edit = false;
+    const schemaOf = k => ((ctx.settings && ctx.settings.schema) || []).filter(x => x.key === k)[0];
+    const editValues = () => UI.CUSTOM.map(x => {
+      const it = schemaOf(x.key), v = get(x.key), o = it && it.options.filter(y => y[0] === v)[0];
+      return o ? String(o[1]).replace(' Zylinder', '') : String(v);
+    });
     // Bedienbare Flächen (Profil-Chips, Lautstärke −/+, Stumm) – Geometrie aus ui.js
     const act = h => {
-      if (h.act === 'profile') set('profile', h.arg);
+      if (h.act === 'profile') { set('profile', h.arg); if (h.arg === 'custom') { endDrag(); edit = true; } }
+      else if (h.act === 'toggle') set(h.arg, !bool(get(h.arg)));
+      else if (h.act === 'editClose') edit = false;
+      else if (h.act === 'editReset') UI.CUSTOM.forEach(x => { if (get(x.key) !== DEFAULTS[x.key]) set(x.key, DEFAULTS[x.key]); });
+      else if (h.act === 'edit') {
+        const it = schemaOf(h.arg.key), vals = it ? it.options.map(o => o[0]) : [];
+        const at = vals.indexOf(get(h.arg.key)), to = at < 0 ? vals.indexOf(DEFAULTS[h.arg.key]) : at + h.arg.d;
+        if (to >= 0 && to < vals.length && to !== at) set(h.arg.key, vals[to]);
+      }
       else if (h.act === 'vol') changeVolume(h.arg);
       else if (h.act === 'mute') set('enabled', !bool(get('enabled')));
       else if (h.act === 'diagMode' && diag) { diag.details = !diag.details; diag.page = 0; }
@@ -372,6 +390,7 @@ mgu.run({
     };
     // Touch-Ziele je Ansicht (schmal: Seitenfenster frei, breit: ganze Seite)
     const mkHits = wide => ({ main: UI.hits(Profiles.list, wide).map(h => Object.assign({ run: () => act(h) }, h)),
+      edit: UI.hitsEdit(wide).map(h => Object.assign({ run: () => act(h) }, h)),
       diag: UI.hitsDiag(wide, false).map(h => Object.assign({ run: () => act(h) }, h)),
       details: UI.hitsDiag(wide, true).map(h => Object.assign({ run: () => act(h) }, h)) });
     const HITS_BY = { narrow: mkHits(false), wide: mkHits(true) };
@@ -387,7 +406,7 @@ mgu.run({
     if (ctx.controller && ctx.controller.grab) { try { ctx.controller.grab(false); } catch (e) { /* egal */ } }
     // Rückfall: Tippen ohne Ziel (falls ein Kit-Stand Taps nur über onTap liefert)
     // Reiter im Kopf (wo das Kit den Bildschirm führt): "Sound" = diese Seite; schließt eine offene Einstellungsseite
-    if (ctx.onTab) ctx.onTab(() => { lastKey = ''; });
+    if (ctx.onTab) ctx.onTab(() => { edit = false; lastKey = ''; });
     // Lautstärke-Regler: antippen oder mit dem Finger ziehen (ganze Geste über ctx.onTouch). Rastet in 5-%-Schritten
     // (wie die Auswahl in den Einstellungen). Beim Ziehen gilt der Wert sofort (Vorschau, höchstens alle 60 ms an den
     // Dienst), gespeichert wird erst beim Loslassen.
@@ -407,7 +426,7 @@ mgu.run({
       ctx.onTouch((phase, x, y) => {
         if (phase === 1) {
           if (volDrag) endDrag();
-          if (diag || c.cal()) return false;
+          if (diag || edit || c.cal()) return false;
           const f = UI.volAt(x, y, c.ui().wide);
           if (f < 0) return false;
           volDrag = { t: Clock.now(), f, timer: null };
@@ -429,9 +448,9 @@ mgu.run({
     c.route.onTurn = () => { if (ctx.peekVolume && bool(get('bmwVolume')) && c.route.page) ctx.peekVolume(BMW_SHOW_MS); };
     if (ctx.onTap) {
       ctx.onTap((x, y) => {
-        const h = UI.hitAt(Profiles.list, x, y, diag, c.ui().wide);
+        const h = UI.hitAt(Profiles.list, x, y, diag, c.ui().wide, edit);
         if (h) { act(h); return; }
-        const f = diag || c.cal() ? -1 : UI.volAt(x, y, c.ui().wide);
+        const f = diag || edit || c.cal() ? -1 : UI.volAt(x, y, c.ui().wide);
         if (f >= 0) setVolFrac(f);
       });
     }
@@ -449,8 +468,9 @@ mgu.run({
       const s = c.last();
       const cfg = c.synthCfg();
       const a = audioStatus(c), now = Clock.now(), k = c.cal();
+      const ev = edit ? editValues() : null, tOn = bool(get('turboOn')), pOn = bool(get('popsOn'));
       if (diag && now - diag.at >= 500) { const m = c.diag(); if (JSON.stringify(m) !== JSON.stringify(diag.model)) { diag.model = m; diag.at = now; } }
-      const key = cfg.profile + '|' + cfg.enabled + '|' + cfg.volume + '|' + cfg.sport + '|' + cfg.mode + '|' + c.ui().wide + '|' + cfg.carRedline + '|' +
+      const key = cfg.profile + '|' + tOn + pOn + (ev ? ev.join() : '') + '|' + cfg.enabled + '|' + cfg.volume + '|' + cfg.sport + '|' + cfg.mode + '|' + c.ui().wide + '|' + cfg.carRedline + '|' +
         (s ? Math.round(s.rpm / 10) : '-') + '|' + c.gear() + '|' + Math.round(c.speed()) + '|' + a.text + '|' + a.ok + '|' +
         (diag ? diag.details + ':' + diag.page + ':' + diag.lines.length + ':' + diag.at : '') + (k ? '|' + k.vol + '|' + k.db + '|' + k.off : '');
       if (now - lastDraw < 33 || (key === lastKey && now - lastDraw < 1000)) return undefined;
@@ -468,11 +488,11 @@ mgu.run({
       st.redline = cfg.carRedline; st.volume = cfg.volume; st.enabled = cfg.enabled;
       st.sport = cfg.sport; st.demo = !s; st.mode = cfg.mode; st.wide = c.ui().wide; st.own = own;
       st.audio = a; st.cal = k;
-      st.diag = diag;
+      st.diag = diag; st.turboOn = tOn; st.popsOn = pOn; st.edit = ev;
       UI.draw(g, st);
       // Ziele nach dem Zeichnen registrieren (wie apps/dyno, live_data: nur wenn cv.own)
       if (own && typeof cv.target === 'function') {
-        const hb = HITS_BY[c.ui().wide ? 'wide' : 'narrow'], list = diag ? (diag.details ? hb.details : hb.diag) : hb.main;
+        const hb = HITS_BY[c.ui().wide ? 'wide' : 'narrow'], list = diag ? (diag.details ? hb.details : hb.diag) : edit ? hb.edit : hb.main;
         for (let i = 0; i < list.length; i++) { const h = list[i]; cv.target(h.x, h.y, h.w, h.h, h.run, h.key, h.r); }
       }
       return ctx.ui.image('MAIN_GFX', cv);
