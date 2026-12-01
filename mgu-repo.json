@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "apps": {
+    "path": "apps/*",
+    "exclude": [],
+    "manifest": "app.json",
+    "icon": "icon.png",
+    "mguHmi": ["ID7"],
+    "build": {
+      "python": "kit/tools/build.py",
+      "args": [
+        "{id}"
+      ],
+      "sdk": "oap-sdk",
+      "output": "dist/{id}@{version}.tgz",
+      "shared": [
+        "kit/runtime",
+        "kit/platform",
+        "kit/tools/build.py",
+        "kit/tools/pack_data.py",
+        "kit/tools/localize.py",
+        "kit/tools/locale-revisions.json",
+        "kit/tools/oapgen",
+        "oap-sdk"
+      ]
+    }
+  },
+  "tools": [
+    {
+      "id": "tomwrks-audiod",
+      "path": "tools/tomwrks-audiod",
+      "title": "TomWrks Sound Audio",
+      "description": "Audio-Dienst für TomWrks Sound (Motorsound-Synthese, SmartX/ALSA-Ausgabe)",
+      "optional": true,
+      "uninstallable": true,
+      "mguHmi": ["ID7"]
+    }
+  ]
+}

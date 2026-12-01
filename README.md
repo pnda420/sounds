@@ -1,0 +1,150 @@
+<h1 align="center">TomWrks Sound</h1>
+
+<p align="center">
+  <b>Virtueller Motorsound für BMW mit iDrive 7 (MGU) – über die Fahrzeuglautsprecher, gesteuert von
+  Drehzahl, Last und Gang.</b><br>
+  Installierbar über den MGU Store. Basiert auf <a href="https://github.com/Nico1003/sound-drive">Sound Drive</a>.
+</p>
+
+> **Hinweis.** Inoffizielles Hobbyprojekt, nicht von der BMW AG unterstützt oder mit ihr verbunden.
+> Änderungen am eigenen Head Unit erfolgen **auf eigenes Risiko**. Lautstärke vernünftig wählen, damit Warn- und
+> Umgebungsgeräusche hörbar bleiben.
+
+---
+
+## Was TomWrks Sound macht
+
+TomWrks Sound erzeugt live einen Motorsound und spielt ihn über die Fahrzeuglautsprecher ab – ähnlich wie BMWs
+„Active Sound Design“, aber mit wählbarem Charakter. Grundlage sind die echten Fahrzeugdaten: Drehzahl, Motormoment
+(Last), Geschwindigkeit, Fahrmodus und **Gang**. Gibst du Gas, wird der Sound voller; beim Gleiten bleibt er dezent, im
+Schub blubbert er leise aus.
+
+Was gegenüber dem Original dazugekommen ist:
+
+- **Gang auf der App-Seite:** Der eingelegte Gang steht groß in der Mitte des Drehzahlmessers (R, N, P oder die Ziffer),
+  das Tempo darunter.
+- **Schalteffekt:** Schaltest du unter Last hoch, fällt der Sound kurz weg (Zündunterbrechung, rund 0,1 s) und kommt
+  weich zurück – wie bei einem Sportgetriebe. Einstellung **Schalteffekt**, Standard an.
+- **Profil „B58“:** BMW-Reihensechser 3.0 Turbo, Zündfolge 1-5-3-6-2-4. Rauer und mit mehr Bass als das Supra-Profil.
+
+Der Rest ist das, was Sound Drive schon konnte:
+
+- **Klingt wie im Innenraum, nicht wie ein Synthesizer:** Jeder Zylinder erzeugt pro Zündung einen Abgas-Druckimpuls
+  (echte Zündfolge), der durch eine nachgebildete Auspuffanlage läuft; dazu Körperschall über Motorlager und
+  Karosserie.
+- **Keine schrillen Töne, keine Knackser:** Prüfwerkzeuge im Repository messen das automatisch.
+- **Folgt dem Fahrmodus** (Eco dezent, Sport lauter und offener), wird bei hohem Tempo sanft lauter, spielt einen
+  **Startsound** und **startet von selbst** mit dem Auto.
+
+### Die Profile
+
+| Profil | Charakter |
+|---|---|
+| **Power Four** (Standard) | Kräftiger Vierzylinder, auf das schmale Drehzahlband eines Diesels abgestimmt. |
+| **Supra** | Reihensechser: seidig und rauchig, dreht frei hoch. |
+| **B58** | BMW-Reihensechser 3.0 Turbo: rau, bassig, bellt unter Last. |
+| **Flat Four** | Vierzylinder-Boxer mit dem bekannten Grummeln. |
+| **Flat Six** | Sechszylinder-Boxer: kehlig und sonor. |
+| **Rally Five** | Fünfzylinder: trällernd, rau und kehlig. |
+| **Muscle V8** | Cross-Plane-V8 mit ungleichmäßigem Blubbern. |
+| **Track V10** | Voller, dichter Zehnzylinder. |
+| **Grand V12** | Seidig und mächtig, singt oben heraus. |
+
+**Hörprobe B58** (so, wie sie im Auto ankommt: 24 kHz mono; Leerlauf, Vollgas bis 4800 U/min, Schub, Konstantfahrt,
+Teillast): [B58](docs/audio/tomwrks_b58_24k.wav)
+
+### Einstellungen
+
+- **Sound aktiv**, **Sound-Profil**, **Lautstärke** 0–100 % (auch auf der Seite per Antippen/Ziehen), **Ausprägung**
+  (wie stark der Sound mit der Last aufmacht), Sport-Boost, stumm im Stand
+- **Schalteffekt** (Hochschalten unter Last): an/aus, Standard an
+- **Sound folgt dem Fahrmodus**, **Tempo-Lautstärke** (+2/+4/+6 dB bei 130 km/h), **Startsound**
+- **Klang anpassen:** Bass (Dröhnen) ±6 dB und Auspuff-Bellen 50–150 %
+- **Motor anpassen:** Leerlauf- und Abregeldrehzahl sowie maximales Drehmoment des eigenen Motors
+- **Lautstärkeknopf, Telefon/Ansagen, Radio, Abgleich:** wie im Original – CarPlay-Musik wird direkt gemischt, sonst läuft
+  der Motorsound als Overlay; bei Telefon und Ansagen wird er abgesenkt
+- **Experten:** Tonweg und Lastquelle
+- **Testsound** (9 s) und **Audio-Diagnose** (Ampel-Karten, technische Details, QR-Log) auf der App-Seite
+
+### So kommt der Ton in die Lautsprecher
+
+Store-Apps haben keine Audio-Schnittstelle. Deshalb erzeugt das Tool **TomWrks Sound Audio** (ein kleiner Root-Dienst
+auf dem Head Unit) den Sound und schreibt ihn über ALSA in einen Audiokanal des BMW-Systems (SmartX). Die App liest die
+Fahrzeugdaten, schickt sie über einen Unix-Socket an den Dienst und bittet den GENIVI-Audiomanager, den Kanal mit den
+Lautsprechern zu verbinden – nur solange Ton gebraucht wird.
+
+Der Gang kommt aus `VehicleInformation.statusGearboxDrive`, ersatzweise aus `DataPowerTrain2.statusGearSelectionDrive`.
+Beide sind in der `app.json` als `_optional` eingetragen: Fehlen sie im Auto, läuft die App wie sonst, nur ohne
+Ganganzeige und ohne Schalteffekt.
+
+---
+
+## Installation
+
+Voraussetzung ist ein iDrive 7 (MGU) mit Root-Zugang und installiertem
+[MGU Store](https://github.com/robertnisipeanu/mgu-store).
+
+1. **MGU Store → Einstellungen → Quelle hinzufügen**
+2. `DEIN_GITHUB_NAME/tomwrks-mgu-apps` eintragen, Zweig (Branch) **`main`** wählen
+3. **TomWrks Sound** installieren. Das Tool **TomWrks Sound Audio** kommt als Abhängigkeit automatisch mit.
+4. App öffnen, **Testsound** drücken – fertig. Updates kommen über den Store.
+
+Die IDs (`tomwrks_sound`, `tomwrks-audiod`), Sockets, Dateien und der Dienstname sind eigene: TomWrks Sound lässt sich neben
+Sound Drive installieren, ohne dass sich beide in die Quere kommen. **Aktiv sollte aber nur eine der beiden Apps sein**,
+sonst spielen zwei Motorsounds über denselben Audiokanal – die andere in den Einstellungen auf „Sound aktiv: aus“ stellen.
+
+| Komponente | Version |
+|---|---|
+| TomWrks Sound (App) | 1.0.0 |
+| TomWrks Sound Audio (Tool) | 1.0.0 |
+
+Nur für **iDrive 7** (`"mguHmi": ["ID7"]`). Neu und im Auto noch nicht bestätigt sind Gangsignal, Schalteffekt und das
+B58-Profil – das Grundgerüst (Tonweg, Dienst, Synthese) stammt unverändert aus Sound Drive.
+
+---
+
+## Für Entwickler
+
+| Pfad | Inhalt |
+|---|---|
+| `apps/tomwrks_sound/` | App: `main.js`, `ui.js`, `car_route.js` (Tonweg), `audio_link.js` (zum Dienst), `vehicle_feed.js` (Fahrzeugdaten, Gang, Schaltererkennung), `diagnose.js` |
+| `tools/tomwrks-audiod/` | Audio-Dienst: Klang (`synth.js`, `profiles.js`), Takt (`engine.js`), Ausgabe und Mischen (`alsa_play.py`) |
+| `kit/runtime/` | Laufzeit des Kits (Bildschirm, Signale, Einstellungen), wird in jede App gepackt |
+| `kit/tools/` | `build.py` (baut die App auf dem Head Unit), Tests und Klang-Werkzeuge |
+| `mgu-repo.json` | was der MGU Store aus diesem Repository anbietet (Layout „Repo tree“) |
+
+Alles läuft mit Node (auf dem Head Unit 8.16) und Python 3.12, ohne Auto:
+
+```bash
+node kit/tools/test_quick.js          # kurz, unter 15 s
+node kit/tools/test_quick.js --full   # alles samt Dauertests (einige Minuten)
+node kit/tools/tomwrks_calibrate.js b58 --wav docs/audio --rate 24000   # Hörprobe schreiben
+```
+
+`profiles.js` muss in App und Dienst identisch sein (`cmp tools/tomwrks-audiod/profiles.js apps/tomwrks_sound/profiles.js`);
+die Tests prüfen das. **Das BMW-SDK (`oap-sdk/`) gehört nicht ins Repository** (steht in der `.gitignore`): Das Head Unit holt es sich selbst
+aus einer BMW-App. Der Code der App ist Node-8-kompatibel (kein `?.`, kein `??`, keine Klassenfelder).
+
+---
+
+## Danksagung
+
+- **[Nico1003/sound-drive](https://github.com/Nico1003/sound-drive)** (MIT): die Grundlage dieses Projekts – Klangsynthese,
+  Audiomanager-Weg, Dienst, Diagnose und Tests stammen von dort
+- **[cauliflowermossgrape/idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps)** (MIT): Kit, Laufzeit und
+  Build
+- **[Robert Nisipeanu / MGU Store](https://github.com/robertnisipeanu/mgu-store)**: Store, Renderer und Veröffentlichungsregeln
+- Die Danksagungen von Sound Drive gelten weiter: Moonride (JustAnotherPU),
+  [M850i-amn/idrive7-apps](https://github.com/M850i-amn/idrive7-apps),
+  [loenne007/idrive-enginesound](https://github.com/loenne007/idrive-enginesound),
+  [NamelsMissing/mgu-apps](https://github.com/NamelsMissing/mgu-apps),
+  [Vizualyse/idrive-apps](https://github.com/Vizualyse/idrive-apps),
+  [pllanaio/bmw-airplay](https://github.com/pllanaio/bmw-airplay) und Intels
+  [AVB-AudioModules](https://github.com/intel/AVB-AudioModules) (BSD-3-Clause)
+
+Der Klang folgt dem physikalisch informierten Ansatz von Baldan et al. (2015, „Physically informed car engine sound
+synthesis“).
+
+## Lizenz
+
+[MIT](LICENSE). Die Copyright-Zeilen der Originalprojekte bleiben erhalten.
