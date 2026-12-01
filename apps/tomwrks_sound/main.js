@@ -39,7 +39,7 @@ const BMW_SHOW_MS = 1800;      // so lange bleibt das Fenster für BMWs Lautstä
 const WAKE_GAP_MS = 300000;    // so lange ohne Fahrzeugdaten = das Auto hat geschlafen
 const DEFAULTS = {
   enabled: true, profile: Profiles.DEFAULT, volume: 80, intensity: 70, sport: false,
-  muteParked: false, duck: true, knobMusic: true, radio: true, knobComp: 1, followMode: true, narrow: false, speedVol: 4, startSound: true, shiftEffect: true, bassDb: 0, bark: 100, loadSource: 'auto', route: 'auto', knobCal: 'off', bmwVolume: true, maxTorque: 400, carIdle: 800, carRedline: 4800
+  muteParked: false, duck: true, knobMusic: true, radio: true, knobComp: 1, followMode: true, narrow: false, speedVol: 4, startSound: true, shiftEffect: true, loudDb: 3, rattle: 100, backfire: 100, turbo: 100, predictMs: 100, bassDb: 0, bark: 100, loadSource: 'auto', route: 'auto', knobCal: 'off', bmwVolume: true, maxTorque: 400, carIdle: 800, carRedline: 4800
 };
 
 function setting(settings, key) {
@@ -75,7 +75,8 @@ function startCore(host) {
     feedCfg = {
       loadSource: String(g('loadSource')),
       maxTorque: num(g('maxTorque'), 400),
-      carIdle: num(g('carIdle'), 800)
+      carIdle: num(g('carIdle'), 800),
+      predictMs: num(g('predictMs'), 100)
     };
     synthCfgCache = {
       enabled: bool(g('enabled')) && !parkedMute,
@@ -93,6 +94,10 @@ function startCore(host) {
       startSound: bool(g('startSound')),
       shiftEffect: bool(g('shiftEffect')),
       bassDb: num(g('bassDb'), 0),
+      loudDb: num(g('loudDb'), 3),
+      rattlePct: num(g('rattle'), 100) / 100,
+      backfirePct: num(g('backfire'), 100) / 100,
+      turboPct: num(g('turbo'), 100) / 100,
       barkPct: num(g('bark'), 100) / 100
     };
     // Gerät für den Dienst: SmartX-Kanal des Tonwegs

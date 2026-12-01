@@ -14,7 +14,8 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const Synth = require(path.join(ROOT, 'tools/tomwrks-audiod/synth.js'));
 const Profiles = require(path.join(ROOT, 'tools/tomwrks-audiod/profiles.js'));
 
-const args = process.argv.slice(2).filter((a) => a !== '--quiet');
+const FX = process.argv.indexOf('--fx') >= 0;
+const args = process.argv.slice(2).filter((a) => a !== '--quiet' && a !== '--fx');
 const quiet = process.argv.indexOf('--quiet') >= 0;
 const ids = args.length ? args : Profiles.ids;
 const SR = 24000, SPIKE = 3.2;
@@ -37,7 +38,8 @@ function scenario(t) {
 let total = 0;
 for (const id of ids) {
   const s = new Synth(SR);
-  s.configure({ profile: id, volume: 1, intensity: 0.7 });
+  // ohne Fehlzündungen (absichtliche Knaller); mit --fx werden sie mitgezählt
+  s.configure(Object.assign({ profile: id, volume: 1, intensity: 0.7 }, FX ? {} : { backfirePct: 0, turboPct: 0 }));
   s._setProfile(id); s.pending = null; s._reset();
   const blk = 120, f = new Float32Array(blk * 2), secs = 18, n = SR * secs, x = new Float32Array(n), phase = [];
   for (let pos = 0; pos < n; pos += blk) {

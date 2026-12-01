@@ -49,9 +49,10 @@
   var VOLW = 88, VGAP = 24, VB = VOLW;   // Breite der Leiste, Abstand zu den Knöpfen; −/+ quadratisch
   var CHIP_Y = 108, BOTTOM = 510, RGAP = 10, ROWS = 4, CH = (BOTTOM - CHIP_Y - 3 * RGAP) / 4;
   var X0 = 488, X1 = X1_NARROW, COLS = 2, GAP = 16, VX = X1 - VOLW, CW = (VX - VGAP - X0 - GAP) / 2;
-  function setWide(wide) { X1 = wide ? X1_WIDE : X1_NARROW; VX = X1 - VOLW; CW = (VX - VGAP - X0 - GAP) / 2; }
+  function setWide(wide) { X1 = wide ? X1_WIDE : X1_NARROW; VX = X1 - VOLW; CW = (VX - VGAP - X0 - (COLS - 1) * GAP) / COLS; }
   // mehr als 8 Profile: eine Reihe mehr, die Knöpfe werden entsprechend niedriger (Höhe bleibt gleich)
-  function setRows(n) { ROWS = Math.max(4, Math.ceil(n / COLS)); CH = (BOTTOM - CHIP_Y - (ROWS - 1) * RGAP) / ROWS; }
+  // mehr als 10 Profile: drei Knöpfe je Reihe, damit es bei vier Reihen bleibt
+  function setRows(n) { COLS = n > 10 ? 3 : 2; CW = (VX - VGAP - X0 - (COLS - 1) * GAP) / COLS; ROWS = Math.max(4, Math.ceil(n / COLS)); CH = (BOTTOM - CHIP_Y - (ROWS - 1) * RGAP) / ROWS; }
   function chipRect(i) {
     return { x: X0 + (i % COLS) * (CW + GAP), y: CHIP_Y + Math.floor(i / COLS) * (CH + RGAP), w: CW, h: CH, r: 8 };
   }
@@ -168,7 +169,7 @@
         g.rrect(c.x, c.y, c.w, c.h, c.r, C.accent);
         g.rect(c.x + 4, c.y + 2, c.w - 8, 2, C.hi); // Lichtkante oben
       } else tile(g, c.x, c.y, c.w, c.h, c.r, C.panel, C.edge);
-      g.text(s.profiles[i].name, c.x + c.w / 2, c.y + c.h / 2 + 11, s.wide ? 32 : 24, active ? '#ffffff' : '#c3ccd7', 'center', active ? false : 'light');
+      g.text(s.profiles[i].name, c.x + c.w / 2, c.y + c.h / 2 + 11, s.wide ? 32 : (COLS === 3 ? 21 : 24), active ? '#ffffff' : '#c3ccd7', 'center', active ? false : 'light');
     }
 
     // ---- Lautstärke: senkrechte Leiste rechts – [+] oben, Wert, Regler, [−] unten ----------

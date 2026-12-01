@@ -21,6 +21,9 @@
  *   drive       weiche Sättigung
  *   exhaust / bark / vib / vibHz  Innenraum-Mischung: Auspuffanteil, dessen "Bellen" (Ableitung),
  *               Körperschall (tiefpassgefilterte Zündimpulse über Motorlager und Karosserie) und dessen Grenzfrequenz
+ *   turbo / whistleHz  Lader: Stärke des Pfeifens und Ablassens (0 = keiner), Pfeifton bei vollem Ladedruck in Hz
+ *   backfire    Stärke der Fehlzündungen im Schub und beim Schalten (0 = keine)
+ *   rattle      Scheppern: hart begrenzter Bass erzeugt Oberwellen (0 = nichts)
  *   topDb       so viel kräftiger wird der Ton (200–600 Hz) zur Höchstdrehzahl hin (Standard 3 dB)
  *   gain        Pegelabgleich zwischen den Profilen (mit kit/tools/tomwrks_calibrate.js ermittelt)
  *   Die Kennungen (id) bleiben bei Umbenennungen gleich: Sie stehen in den gespeicherten Einstellungen.
@@ -73,7 +76,19 @@
       headerM: 0.6, headerRatio: 1.1, headerSpread: 0.09,
       pipeM: 3.1, pipeLp: 2200, chamberM: 0.4, mufflerHz: 1350, mufflerQ: 0.85,
       unev: 0.3, variance: 0.8,
-      boomHz: 72, drive: 1.75, rasp: 0.02, pipeFb: 0.27, chamberFb: 0.22, cabinHz: 1800, boomDb: 6.5, midDb: -1.5, exhaust: 0.85, bark: 0.85, vib: 0.8, vibHz: 120, topDb: 4, gain: 5.0
+      boomHz: 72, drive: 1.75, rasp: 0.02, pipeFb: 0.27, chamberFb: 0.22, cabinHz: 1800, boomDb: 6.5, midDb: -1.5, exhaust: 0.85, bark: 0.85, vib: 0.8, vibHz: 120, topDb: 4, gain: 5.0,
+      turbo: 0.7, whistleHz: 2300, backfire: 0.45, rattle: 0.35
+    },
+    {
+      // B58 ohne Schalldämpfer: offene Anlage, hart, heiser, mit Lader-Pfeifen, Fehlzündungen im Schub und beim Schalten
+      // und scheppernden Bässen
+      id: 'b58x', name: 'B58 Brutal', desc: 'Offene Anlage: heiser, pfeift, knallt, scheppert',
+      layout: B58, displacement: 3.0, idleRpm: 800, maxRpm: 7000, blowdown: 66, flowExp: 0.7,
+      headerM: 0.5, headerRatio: 1.14, headerSpread: 0.12,
+      pipeM: 2.2, pipeLp: 3200, chamberM: 0.3, mufflerHz: 2400, mufflerQ: 0.9,
+      unev: 0.45, variance: 1.0, idleRip: 1.2,
+      boomHz: 66, drive: 2.6, rasp: 0.04, pipeFb: 0.3, chamberFb: 0.2, cabinHz: 2700, boomDb: 9, midDb: 1.5, exhaust: 1.0, bark: 1.15, vib: 1.0, vibHz: 110, topDb: 6, gain: 4.0,
+      turbo: 1.0, whistleHz: 2600, backfire: 1.0, rattle: 0.9
     },
     {
       // Vierzylinder-Boxer: ungleich lange Krümmer je Zylinderbank = das bekannte Grummeln
@@ -111,6 +126,16 @@
       pipeM: 2.8, pipeLp: 1800, chamberM: 0.42, mufflerHz: 1100, mufflerQ: 0.8,
       unev: 0.3, variance: 1.0,
       boomHz: 70, drive: 1.6, rasp: 0.015, pipeFb: 0.25, chamberFb: 0.24, cabinHz: 1500, boomDb: 6, midDb: -3, exhaust: 0.8, bark: 0.6, vib: 0.7, vibHz: 110, gain: 5.2
+    },
+    {
+      // Cross-Plane-V8 ohne Schalldämpfer: donnernd, Fehlzündungen im Schub, scheppernde Bässe
+      id: 'v8x', name: 'V8 Brutal', desc: 'Offene Anlage: donnernd, knallt, scheppert',
+      layout: V8X, displacement: 6.2, idleRpm: 650, maxRpm: 6400, blowdown: 66, flowExp: 0.55,
+      headerM: 0.65, headerRatio: 1.1, headerSpread: 0.16,
+      pipeM: 2.2, pipeLp: 2600, chamberM: 0.32, mufflerHz: 2000, mufflerQ: 0.9,
+      unev: 0.4, variance: 1.1,
+      boomHz: 62, drive: 2.5, rasp: 0.035, pipeFb: 0.28, chamberFb: 0.2, cabinHz: 2300, boomDb: 10, midDb: -1, exhaust: 1.0, bark: 1.1, vib: 1.1, vibHz: 100, topDb: 5, gain: 4.0,
+      backfire: 1.0, rattle: 0.9
     },
     {
       // V10 mit Bank-Unterschieden: Halbordnungen machen ihn voll statt schrill; begrenztes Drehzahlband

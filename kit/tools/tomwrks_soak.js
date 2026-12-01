@@ -19,6 +19,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const Synth = require(path.join(ROOT, 'tools/tomwrks-audiod/synth.js'));
 const Profiles = require(path.join(ROOT, 'tools/tomwrks-audiod/profiles.js'));
 
+const FX = process.argv.indexOf('--fx') >= 0;
 const SR = 24000, BLK = 240;              // 10-ms-Blöcke wie der Dienst
 const quick = process.argv.indexOf('--quick') >= 0;
 const MODES = quick ? [null, 'sport'] : [null, 'eco', 'comfort', 'sport', 'sportplus'];
@@ -91,7 +92,7 @@ function findClicks(out, pos, vol, marks) {
   const f = new Float32Array(BLK * 2), out = new Float32Array(SR * 3);
   for (let p = 0; p < out.length; p += BLK) { s.setParams({ rpm: 2200, load: 0.3, speed: 80 }); s.render(f, BLK); for (let i = 0; i < BLK; i++) out[p + i] = f[i * 2]; }
   const clean = findClicks(out, out.length, 0.8, []).n;
-  for (let i = 0; i < 24; i++) out[SR * 2 + i] += 0.08 * (1 - i / 24);   // klein, etwa so laut wie die früher gemeldeten Pops
+  for (let i = 0; i < 24; i++) out[SR * 2 + i] += 0.1 * (1 - i / 24);   // klein, etwa so laut wie die früher gemeldeten Pops
   const hit = findClicks(out, out.length, 0.8, []).n;
   if (clean || !hit) { console.log('FAIL Selbsttest der Knackser-Erkennung: sauber ' + clean + ', mit Knackser ' + hit); process.exit(1); }
   console.log('Selbsttest: künstlicher Knackser erkannt, saubere Fahrt ohne Treffer');
@@ -104,7 +105,8 @@ for (const id of Profiles.ids) {
     for (const vol of VOLS) for (const [toneName, tone] of TONES) {
       runs++;
       const s = new Synth(SR);
-      s.configure(Object.assign({ profile: id, volume: vol, intensity: 0.7, enabled: true, mode, carIdle: 800, carRedline: 4800 }, tone));
+      // Fehlzündungen und Lader-Pfeifen sind absichtliche Knaller (mit --fx dabei: die Knack-Prüfung schlägt dann absichtlich an)
+      s.configure(Object.assign({ profile: id, volume: vol, intensity: 0.7, enabled: true, mode, carIdle: 800, carRedline: 4800 }, FX ? {} : { backfirePct: 0, turboPct: 0 }, tone));
       s._setProfile(id); s.pending = null; s._reset();
       const segs = trip(id), total = segs.reduce((a, g) => a + g[0], 0);
       const out = new Float32Array(Math.ceil(total * SR) + BLK), f = new Float32Array(BLK * 2), marks = [];

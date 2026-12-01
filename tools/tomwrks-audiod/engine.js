@@ -26,11 +26,11 @@ const TICK_MS = 10;          // 100 Wakeups/s, solange Ton läuft – kleine Bl�
 const IDLE_TICK_MS = 200;    // ohne Ton nur 5 Wakeups/s; neue Fahrzeugdaten oder Testsound wecken sofort
 // so viel Audio liegt höchstens vor (muss > TICK_MS + Jitter des Head Units sein). 160 ms gibt Reserve,
 // wenn Node auf dem Head Unit kurz hängt (GC, andere Apps) – sonst knackt/stottert es (Underrun).
-const LEAD_MS = Number(process.env.TOMWRKS_LEAD_MS) || 160;
+const LEAD_MS = Number(process.env.TOMWRKS_LEAD_MS) || 120;
 // Mit Rückmeldung des Players (alsa_play.py meldet gespielte Frames): so viel Ton steht höchstens an
 // (ALSA-Puffer + Pipe). Das ist die Verzögerung zwischen Fahrzeugdaten und Lautsprecher.
 // Untergrenze 80 ms (siehe FB_LEAD_START für den Start und die Anpassung).
-const FB_LEAD_MS = Number(process.env.TOMWRKS_FB_LEAD_MS) || 80;
+const FB_LEAD_MS = Number(process.env.TOMWRKS_FB_LEAD_MS) || 60;
 const FB_LEAD_MAX = 200;
 // Start großzügig (Head Unit beim Hochfahren ausgelastet -> sonst Aussetzer/Quietschen), danach alle 10 s
 // ohne Aussetzer 10 ms knapper bis zur Untergrenze; bei einem Aussetzer sofort +30 ms.
@@ -39,7 +39,7 @@ const FB_LEAD_MAX = 200;
 // FB_FLOOR_MS ohne Aussetzer um 10 ms.
 // Dazu zählt auch die längste Pause zwischen zwei Takten: Im Auto waren es kurz nach dem Start 87 ms – mit 100 ms Vorlauf
 // beim Start ergab das drei Aussetzer, bevor der Regler reagierte (Knarzen am Anfang).
-const FB_LEAD_START = 160;
+const FB_LEAD_START = 120;
 const FB_GAP_MS = 45;        // so viel Reserve über der längsten gemessenen Pause
 const FB_FLOOR_MS = 600000;
 const STALE_MS = 1500;       // ohne Daten -> ausblenden
@@ -47,7 +47,7 @@ const IDLE_STOP_MS = Number(process.env.TOMWRKS_IDLE_STOP_MS) || 30000;  // so l
 const MAX_CHUNK = 4096;
 // SmartX: Puffer des Kanals. Zählt zum Vorlauf (kein zusätzlicher Verzug), gibt dem Player aber Luft; nimmt der Kanal
 // ihn nicht, gilt der kleinere (alsa_play.py)
-const SMARTX_BUFFER_US = Number(process.env.TOMWRKS_SMARTX_BUFFER_US) || 60000;
+const SMARTX_BUFFER_US = Number(process.env.TOMWRKS_SMARTX_BUFFER_US) || 40000;
 // Mischen in den Musikstrom: Der Motorsound kommt mit 24 kHz Stereo (halbe Rechenzeit), alsa_play.py macht 48 kHz daraus
 const MIX_RATE = 24000;
 const MIX_POLL_MS = 40, MIX_FIND_MS = 1000, MIX_ALIVE_MS = 400;   // Musikstrom beobachten: Takt, Suche, gilt so lange als laufend

@@ -34,7 +34,7 @@ const RETRY_MS = [3000, 5000, 10000, 20000, 60000];
 const SILENT_MS = [30000, 60000, 120000, 300000];
 // Vorhersage: die Drehzahl um so viel voraus schätzen (Steigung der letzten ~250 ms), wie Ton im Puffer steht –
 // so wirkt der Sound weniger verzögert. Begrenzt, damit Schaltknicke nicht überschießen.
-const PREDICT_S = 0.04, PREDICT_MAX = 250;
+const PREDICT_S = 0.1, PREDICT_MAX = 450;   // PREDICT_S ist die Voreinstellung; die Einstellung "Verzögerung ausgleichen" (predictMs) ersetzt sie
 
 function pick(v, member) {
   if (typeof v === 'number') return v;
@@ -312,7 +312,8 @@ class VehicleFeed extends EventEmitter {
     this.loadHist.push([now, this.load]);
     while (this.loadHist.length > 2 && now - this.loadHist[0][0] > SHIFT_LOAD_MS) this.loadHist.shift();
 
-    const ahead = clamp(slope * PREDICT_S, -PREDICT_MAX, PREDICT_MAX);
+    const pm = cfg.predictMs;
+    const ahead = clamp(slope * (typeof pm === 'number' && pm >= 0 ? pm / 1000 : PREDICT_S), -PREDICT_MAX, PREDICT_MAX);
     this.emit('sample', {
       rpm: Math.max(0, rpm + ahead),
       load: this.load,

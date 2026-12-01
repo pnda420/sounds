@@ -26,6 +26,19 @@ Was gegenüber dem Original dazugekommen ist:
 - **Schalteffekt:** Schaltest du unter Last hoch, fällt der Sound kurz weg (Zündunterbrechung, rund 0,1 s) und kommt
   weich zurück – wie bei einem Sportgetriebe. Einstellung **Schalteffekt**, Standard an.
 - **Profil „B58“:** BMW-Reihensechser 3.0 Turbo, Zündfolge 1-5-3-6-2-4. Rauer und mit mehr Bass als das Supra-Profil.
+- **Brutal:** Zwei neue Profile ohne Schalldämpfer, **B58 Brutal** und **V8 Brutal**: offen, heiser, mit Fehlzündungen und
+  scheppernden Bässen, der B58 dazu mit Turbo-Pfeifen.
+- **Backfire:** Im Schub nach Last (und beim Hochschalten) knallt es: ein Schlag mit Tiefen und Knistern, dazu Nachknaller.
+  Nur in B58, B58 Brutal und V8 Brutal; die Zusatzklänge liegen hinter dem Begrenzer und gehen darum nicht im dichten Klang unter.
+- **Turbo:** Der Ladedruck folgt Last und Drehzahl träge, der Pfeifton steigt mit ihm; bei Gas weg zischt das
+  Ablassventil und der Lader fällt flatternd ab.
+- **Scheppern:** Der Bass wird hart begrenzt, die Oberwellen (200–1000 Hz) klingen wie ein scheppernder Auspuff und
+  eine scheppernde Karosserie.
+- **Viel lauter:** Die neue **Lautstärke-Reserve** (bis +18 dB) macht den Klang dichter und lauter, auch über 100 %;
+  der **Bass** geht bis +12 dB. (Mehr als digitales Maximum geht nicht: Die Reserve verdichtet, ab etwa +12 dB wird es
+  hörbar hart.)
+- **Weniger Verzögerung:** Der Sound folgt Drehzahl und Last schneller, der Vorlauf im Dienst ist knapper, und die App
+  rechnet die Drehzahl um einstellbare 0–200 ms voraus (**Verzögerung ausgleichen**).
 
 Der Rest ist das, was Sound Drive schon konnte:
 
@@ -42,22 +55,28 @@ Der Rest ist das, was Sound Drive schon konnte:
 |---|---|
 | **Power Four** (Standard) | Kräftiger Vierzylinder, auf das schmale Drehzahlband eines Diesels abgestimmt. |
 | **Supra** | Reihensechser: seidig und rauchig, dreht frei hoch. |
-| **B58** | BMW-Reihensechser 3.0 Turbo: rau, bassig, bellt unter Last. |
+| **B58** | BMW-Reihensechser 3.0 Turbo: rau, bassig, pfeift leise, knallt gelegentlich im Schub. |
+| **B58 Brutal** | Offene Anlage: heiser, Lader-Pfeifen, Knaller im Schub und beim Schalten, scheppernder Bass. |
 | **Flat Four** | Vierzylinder-Boxer mit dem bekannten Grummeln. |
 | **Flat Six** | Sechszylinder-Boxer: kehlig und sonor. |
 | **Rally Five** | Fünfzylinder: trällernd, rau und kehlig. |
 | **Muscle V8** | Cross-Plane-V8 mit ungleichmäßigem Blubbern. |
+| **V8 Brutal** | Offene Anlage: donnernd, Fehlzündungen im Schub, scheppernder Bass. |
 | **Track V10** | Voller, dichter Zehnzylinder. |
 | **Grand V12** | Seidig und mächtig, singt oben heraus. |
 
-**Hörprobe B58** (so, wie sie im Auto ankommt: 24 kHz mono; Leerlauf, Vollgas bis 4800 U/min, Schub, Konstantfahrt,
-Teillast): [B58](docs/audio/tomwrks_b58_24k.wav)
+**Hörproben** (so, wie sie im Auto ankommen: 24 kHz mono; Leerlauf, Vollgas bis 4800 U/min, Schub, Konstantfahrt,
+Teillast): [B58](docs/audio/tomwrks_b58_24k.wav) · [B58 Brutal](docs/audio/tomwrks_b58x_24k.wav) ·
+[V8 Brutal](docs/audio/tomwrks_v8x_24k.wav)
 
 ### Einstellungen
 
 - **Sound aktiv**, **Sound-Profil**, **Lautstärke** 0–100 % (auch auf der Seite per Antippen/Ziehen), **Ausprägung**
   (wie stark der Sound mit der Last aufmacht), Sport-Boost, stumm im Stand
 - **Schalteffekt** (Hochschalten unter Last): an/aus, Standard an
+- **Lautstärke-Reserve** (Standard +3 dB), **Scheppern**, **Fehlzündungen**, **Turbo** (je 0–200 % des Profilwerts),
+  **Bass** bis +12 dB
+- **Verzögerung ausgleichen** (Experten, Standard 100 ms): wie weit die Drehzahl vorausgerechnet wird
 - **Sound folgt dem Fahrmodus**, **Tempo-Lautstärke** (+2/+4/+6 dB bei 130 km/h), **Startsound**
 - **Klang anpassen:** Bass (Dröhnen) ±6 dB und Auspuff-Bellen 50–150 %
 - **Motor anpassen:** Leerlauf- und Abregeldrehzahl sowie maximales Drehmoment des eigenen Motors

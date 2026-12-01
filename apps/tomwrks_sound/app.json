@@ -81,10 +81,12 @@
         ["turbo4", "Power Four"],
         ["supra", "Supra (Reihensechser)"],
         ["b58", "B58 (BMW Reihensechser 3.0 Turbo)"],
+        ["b58x", "B58 Brutal (offen, Pfeifen, Backfire)"],
         ["boxer", "Flat Four (Boxer)"],
         ["boxer6", "Flat Six (Boxer)"],
         ["turbo5", "Rally Five (Fünfzylinder)"],
         ["v8", "Muscle V8"],
+        ["v8x", "V8 Brutal (offen, Backfire)"],
         ["v10", "Track V10"],
         ["v12", "Grand V12"]
       ]
@@ -229,7 +231,82 @@
         [0, "Profil"],
         [2, "+2 dB"],
         [4, "+4 dB"],
-        [6, "+6 dB"]
+        [6, "+6 dB"],
+        [8, "+8 dB"],
+        [10, "+10 dB"],
+        [12, "+12 dB"]
+      ]
+    },
+    {
+      "key": "loudDb",
+      "label": "Lautstärke-Reserve (lauter als 100 %)",
+      "type": "choice",
+      "default": 3,
+      "group": "Klang anpassen",
+      "options": [
+        [0, "Aus"],
+        [3, "+3 dB"],
+        [6, "+6 dB"],
+        [9, "+9 dB"],
+        [12, "+12 dB"],
+        [15, "+15 dB"],
+        [18, "+18 dB"]
+      ]
+    },
+    {
+      "key": "rattle",
+      "label": "Scheppern (Bass)",
+      "type": "choice",
+      "default": 100,
+      "group": "Klang anpassen",
+      "options": [
+        [0, "Aus"],
+        [50, "50 %"],
+        [100, "Profil"],
+        [150, "150 %"],
+        [200, "200 %"]
+      ]
+    },
+    {
+      "key": "backfire",
+      "label": "Fehlzündungen (Backfire)",
+      "type": "choice",
+      "default": 100,
+      "group": "Klang anpassen",
+      "options": [
+        [0, "Aus"],
+        [50, "50 %"],
+        [100, "Profil"],
+        [150, "150 %"],
+        [200, "200 %"]
+      ]
+    },
+    {
+      "key": "turbo",
+      "label": "Turbo (Pfeifen, Ablassen)",
+      "type": "choice",
+      "default": 100,
+      "group": "Klang anpassen",
+      "options": [
+        [0, "Aus"],
+        [50, "50 %"],
+        [100, "Profil"],
+        [150, "150 %"],
+        [200, "200 %"]
+      ]
+    },
+    {
+      "key": "predictMs",
+      "label": "Verzögerung ausgleichen (Vorhersage)",
+      "type": "choice",
+      "default": 100,
+      "group": "Experten",
+      "options": [
+        [0, "Aus"],
+        [50, "50 ms"],
+        [100, "100 ms"],
+        [150, "150 ms"],
+        [200, "200 ms"]
       ]
     },
     {

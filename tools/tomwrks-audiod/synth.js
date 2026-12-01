@@ -62,9 +62,14 @@
   // kleinen, abklingenden Hochdrehen (sonst wirkt der Start verzögert, weil eine feste Kurve die echte überdeckt)
   var START_CRANK = 0.25, START_END = 1.1;
   // Fortschreiben der Drehzahl zwischen zwei Meldungen: höchstens RPM_AHEAD, keine Steigung über RPM_GLITCH (U/min je s)
-  var RPM_AHEAD = 180, RPM_GLITCH = 9000, RPM_RATE_MAX = 2500;   // schnellere Wechsel (Schalten) nur gebremst fortschreiben: sonst schwingt der Ton über
+  var RPM_AHEAD = 280, RPM_GLITCH = 9000, RPM_RATE_MAX = 3500;   // schnellere Wechsel (Schalten) nur gebremst fortschreiben: sonst schwingt der Ton über
   // Schalteffekt (Hochschalten unter Last): kurze Zündunterbrechung, dann weich zurück
-  var SHIFT_CUT = 0.09, SHIFT_BACK = 0.17, SHIFT_DEPTH = 0.8;   // Dauer Unterbrechung / Rückkehr in s, größte Absenkung
+  var SHIFT_CUT = 0.09, SHIFT_BACK = 0.17, SHIFT_DEPTH = 0.88;   // Dauer Unterbrechung / Rückkehr in s, größte Absenkung
+  // Backfire (Fehlzündungen im Schub / beim Schalten), Turbo (Pfeifen + Ablassen), Scheppern (Bass-Verzerrung)
+  var BF_RATE = 7;             // Knaller je Sekunde im Schub bei voller Stärke
+  var BF_HOT_S = 1.4;          // so lange nach Lastende gibt es noch Fehlzündungen (Abgas ist heiß)
+  var SPOOL_UP = 0.30, SPOOL_DN = 0.85;   // Lader-Trägheit in s
+  var WHISTLE_LEVEL = 0.16;
   var DUCK_GAIN = 0.25;      // abgesenkt (Telefon, Ansage): ~-12 dB
   var LIM_FROM = 0.9, LIM_SLOPE = 0.45;
   var COMP_T = 0.15, COMP_EXP = 0.667, COMP_MAKEUP = 3.0;
@@ -160,11 +165,15 @@
       enabled: true, profile: Profiles.DEFAULT,
       volume: 0.6, intensity: 0.7, sport: false, duck: false, mode: null, hold: false,
       speedVol: 4, startSound: true, bassDb: 0, barkPct: 1, shiftEffect: true,
+      loudDb: 0, rattlePct: 1, turboPct: 1, backfirePct: 1,
       carIdle: 800, carRedline: 4800
     };
     this.target = { rpm: 800, load: 0, speed: 0, overrun: false };
     this.stale = false;
     this.pending = null;
+    this.hotLoad = 0; this.spool = 0; this.wPhase = 0; this.bovT = -1; this.bovAmt = 0; this.bfPrevOver = false; this.fullAmp = 0.1;
+    this.ratEnv = 0; this.ratLp = 0; this.ratMix = 0; this.wAmp = 0; this.wInc = 0; this.wFlut = 0;
+    this.bgEnv = 0; this.bgPh = 0; this.bgF = 60; this.bgQ = []; this.fxVol = 0; this.bovLev = 0;
     this.shiftT = -1; this.shiftAmt = 0; this.shiftG = 1;   // Schalteffekt: Zeit seit Beginn (-1 = aus), Stärke, aktuelle Pegelabsenkung
     this.rpm = 800; this.load = 0; this.speed = 0;
     this.gain = 0; this.vol = 0; this.amp = 0; this.ampStep = 0;
@@ -179,7 +188,7 @@
     this.now = 0; this.rpmAt = -1; this.rpmRate = 0; this.rpmGap = 0;
     this.offTime = -1; this.startT = -1; this.runG = 0; this.kRun = k(0.08);      // Startsound: Motor-aus-Dauer (-1 = läuft/unbekannt), Zeit im Ablauf
     this.agg = 0; this.aggCab = 0; this.kAgg = k(1.0); this.barkMul = 1;
-    this.kR = k(0.025); this.kL = k(0.04); this.kS = k(0.2); this.kG = k(0.12); this.kGd = k(0.07); this.kV = k(0.1);
+    this.kR = k(0.014); this.kL = k(0.024); this.kS = k(0.2); this.kG = k(0.12); this.kGd = k(0.07); this.kV = k(0.1);
     this.kShDn = k(0.012); this.kShUp = k(0.03);   // Schalteffekt: Flanken der Absenkung
 
     // Impuls-Pool
@@ -195,10 +204,11 @@
 
     // Filter
     this.fMuff = new Biquad(); this.fCabin = new Biquad(); this.fCabin2 = new Biquad(); this.fBoom = new Biquad();
-    this.fGuard = new Biquad(); this.fDc = new Biquad();
+    this.fGuard = new Biquad(); this.fDc = new Biquad(); this.fRat = new Biquad(); this.fRat2 = new Biquad();
     this.fBass = new Biquad(); this.fTop = new Biquad(); this.topDb = 0;
     this.fGuard.set('lp', 6500, 0.71, sr); // nach dem Innenraum-Tiefpass reicht 2. Ordnung
     this.fDc.set('hp', 24, 0.7, sr);
+    this.fRat.set('hp', 170, 0.7, sr); this.fRat2.set('lp', 1000, 0.7, sr); this.kRatLp = 1 - Math.exp(-2 * Math.PI * 240 / sr);
 
     this._setProfile(this.cfg.profile);
     this._reset();
@@ -246,7 +256,7 @@
     this.hLp0 = 0; this.hLp1 = 0; this.pLp = 0; this.pLp2 = 0; this.cLp = 0; this.radLp = 0; this.yPrev = 0;
     this.nz1 = 0; this.nz2 = 0;
     this.cycVar = 0; this.bump = 0; this.vib1 = 0; this.vib2 = 0; this.combS = 0.2;
-    this.fBass.reset(); this.fTop.reset();
+    this.fBass.reset(); this.fTop.reset(); this.fRat.reset(); this.fRat2.reset(); this.ratLp = 0; this.ratEnv = 0; this.bovT = -1; this.bgEnv = 0; this.bgQ = [];
     var fl = [this.fMuff, this.fCabin, this.fCabin2, this.fBoom, this.fGuard, this.fDc];
     for (var i = 0; i < fl.length; i++) fl[i].reset();
   };
@@ -270,7 +280,11 @@
     this.cfg.carIdle = clamp(finite(+this.cfg.carIdle, 800), 300, 2000);
     this.cfg.carRedline = clamp(finite(+this.cfg.carRedline, 4800), this.cfg.carIdle + 500, 12000);
     this.cfg.speedVol = clamp(finite(+this.cfg.speedVol, 4), 0, 8);
-    this.cfg.bassDb = clamp(finite(+this.cfg.bassDb, 0), -8, 8);
+    this.cfg.bassDb = clamp(finite(+this.cfg.bassDb, 0), -8, 14);
+    this.cfg.loudDb = clamp(finite(+this.cfg.loudDb, 0), 0, 18);
+    this.cfg.rattlePct = clamp(finite(+this.cfg.rattlePct, 1), 0, 2);
+    this.cfg.turboPct = clamp(finite(+this.cfg.turboPct, 1), 0, 2);
+    this.cfg.backfirePct = clamp(finite(+this.cfg.backfirePct, 1), 0, 2);
     this.cfg.barkPct = clamp(finite(+this.cfg.barkPct, 1), 0.3, 1.6);
     if (this.cfg.bassDb !== this.bassSet && this.profile) this._setBoom();
     if (c.profile) {
@@ -343,7 +357,7 @@
     // Lautstärkekurve v^1,5 (vorher v²): 60 % klingen jetzt wie früher ~70 %
     var vk = (p.gain || 1) * (c.sport ? 1.3 : 1);
     // über 100 % (Boost): der Überschuss geht VOR den Kompressor -> leise Stellen lauter, Spitzen begrenzt
-    var vc = Math.pow(c.volume * VOL_SCALE, 1.5), boost = vc > 1 ? vc : 1;
+    var vc = Math.pow(c.volume * VOL_SCALE, 1.5), boost = (vc > 1 ? vc : 1) * Math.pow(10, c.loudDb / 20);   // loudDb: Lautstärke-Reserve, vor dem Kompressor
     var aggT = MODE_AGG[c.mode] || 0;
     this.agg += (aggT - this.agg) * this.kAgg;
     var tgtVol = (vc > 1 ? 1 : vc) * vk * boost * (c.duck ? DUCK_GAIN : 1) * (1 + (this.agg < 0 ? 0.3 : 0.2) * this.agg);
@@ -379,6 +393,8 @@
     var pk = newAmp * this.pkEnv;
     if (pk > LIM_FROM) newAmp = (LIM_FROM + (pk - LIM_FROM) * LIM_SLOPE) / this.pkEnv;
     if (newAmp < 1e-5 && tgtGain === 0) newAmp = 0;
+    // (der Schalteffekt senkt zusätzlich den Ausgang ab: bei stark gesättigten Profilen reicht die Pulsabsenkung allein nicht)
+    newAmp *= 0.5 + 0.5 * this.shiftG;
     this.ampStep = (newAmp - this.amp) / CR;
     // Schalteffekt: Zündunterbrechung (schnell runter), dann in SHIFT_BACK s zurück; die Flanken sind weich (kein Knackser)
     var shT = 1;
@@ -389,7 +405,78 @@
       if (this.shiftT >= SHIFT_CUT + SHIFT_BACK) this.shiftT = -1;
     }
     this.shiftG += (shT - this.shiftG) * (shT < this.shiftG ? this.kShDn : this.kShUp);
+    this._controlFx(shT < 1 && this.shiftT >= SHIFT_CUT - 0.002 && this.shiftT < SHIFT_CUT + CR / sr * 1.5);
     this._controlComb();
+  };
+
+  // Turbo (Lader-Trägheit, Pfeifton, Ablassen), Fehlzündungen (Schub, Schalten) und Scheppern – alles je Profil und je Einstellung
+  Synth.prototype._controlFx = function (shiftCutEnd) {
+    var p = this.profile, c = this.cfg, sr = this.sr, dt = CR / sr, over = !!this.target.overrun;
+    var x = clamp(this.rpm / p.maxRpm, 0, 1.1), load = this.load;
+    // Lautstärke der Zusatzklänge (Knall, Pfeifen, Ablassen): folgen Lautstärke, Ausblenden und Absenken, aber nicht der
+    // Profil-Verstärkung; sie liegen hinter dem Begrenzer und gehen darum auch in einem dichten Klang nicht unter
+    this.fxVol = clamp(this.vol / ((p.gain || 1) * (c.sport ? 1.3 : 1)), 0, 1.2) * Math.min(1, this.gain);
+    // geplante Nachknaller
+    for (var qi = this.bgQ.length - 1; qi >= 0; qi--) {
+      this.bgQ[qi][0] -= dt;
+      if (this.bgQ[qi][0] <= 0) { this._bangNow(this.bgQ[qi][1]); this.bgQ.splice(qi, 1); }
+    }
+    // heißes Abgas: Last der letzten Sekunden (steigt schnell, fällt in BF_HOT_S ab)
+    this.hotLoad += (load - this.hotLoad) * (load > this.hotLoad ? 0.05 : dt / BF_HOT_S);
+    // Turbo: Ladedruck folgt Last und Drehzahl träge
+    var tb = (p.turbo || 0) * c.turboPct;
+    var spT = tb > 0 && !over ? clamp(load * (0.35 + 0.65 * smooth((x - 0.22) / 0.5)), 0, 1) : 0;
+    var prev = this.spool;
+    this.spool += (spT - this.spool) * (1 - Math.exp(-dt / (spT > this.spool ? SPOOL_UP : SPOOL_DN)));
+    // Gas weg bei hohem Ladedruck: Ablassventil zischt, der Lader fällt flatternd ab
+    if (tb > 0 && prev > 0.45 && this.spool < prev && spT < 0.15 && this.bovT < 0) { this.bovT = 0; this.bovAmt = clamp(prev, 0, 1); }
+    if (this.bovT >= 0) { this.bovT += dt; if (this.bovT > 0.6) this.bovT = -1; }
+    var sp = this.spool;
+    var f = (p.whistleHz || 1500) * (0.42 + 0.58 * sp) * (1 + 0.1 * x);
+    this.wInc = TWO_PI * f / sr;
+    this.wFlut = this.bovT >= 0 ? 0.5 + 0.5 * Math.cos(this.bovT * TWO_PI * 13) : 1;
+    // Pfeifen ab etwas Ladedruck, Pegel mit Ladedruck im Quadrat; nicht über den Innenraum-Filtern, darum nur sparsam
+    this.wAmp = tb > 0 ? this.fxVol * WHISTLE_LEVEL * tb * sp * sp * (this.bovT >= 0 ? this.wFlut : 1) * (0.5 + 0.5 * Math.min(1, x * 1.5)) : 0;
+    this.bovLev = this.bovT >= 0 ? this.fxVol * tb * this.bovAmt * 0.22 * Math.exp(-this.bovT / 0.16) : 0;
+    // Fehlzündungen
+    var bf = (p.backfire || 0) * c.backfirePct;
+    if (bf > 0 && !this.pending) {
+      var hot = this.hotLoad > 0.2 && x > 0.3;
+      if (over && !this.bfPrevOver && hot && this.rand() > -0.4) this._bang(bf, 1);                     // Gas weg: erster Knall
+      else if (over && hot) {
+        var lam = BF_RATE * bf * clamp(this.hotLoad * 2.5, 0, 1) * (0.4 + 0.6 * smooth((x - 0.3) / 0.5));
+        if ((this.rand() * 0.5 + 0.5) < lam * dt) this._bang(bf, 0.5 + 0.5 * (this.rand() * 0.5 + 0.5));
+      }
+      if (shiftCutEnd && this.shiftAmt > 0.5 && x > 0.4 && (bf >= 0.9 || this.rand() > -0.3)) this._bang(bf, 0.75);     // Schalten: Knall am Ende der Unterbrechung
+    }
+    this.bfPrevOver = over;
+    // Scheppern: Anteil der Bassverzerrung (mit Last stärker)
+    var ratT = (p.rattle || 0) * c.rattlePct * (0.35 + 0.65 * Math.min(1, load * 1.3)) * (over ? 0.7 : 1) * this.shiftG;
+    this.ratMix += (ratT - this.ratMix) * (1 - Math.exp(-dt / 0.12));   // etwas träge: sonst knackt es bei Lastsprüngen
+  };
+
+  // Ein Knall (strength 0..1): Hauptknall sofort, dazu 0-3 kleinere Nachknaller wenige hundertstel Sekunden später
+  Synth.prototype._bang = function (bf, strength) {
+    var n = 1 + (strength > 0.7 ? Math.floor((this.rand() * 0.5 + 0.5) * 3.2) : 0), d = 0;
+    this._bangNow(clamp(strength * (0.6 + 0.4 * Math.min(bf, 1.5)), 0, 1.2), true);
+    for (var b = 1; b < n; b++) { d += 0.03 + 0.05 * (this.rand() * 0.5 + 0.5); this.bgQ.push([d, 0.55 * strength / b]); }
+  };
+
+  // Der Knall selbst: Druckstoß im Auspuff (Impuls im Rohr, bekommt Krümmer, Schalldämpfer und Innenraum ab) und dazu
+  // ein Schlag (fallender tiefer Ton) mit Knistern HINTER dem Begrenzer, der den Rest kurz zur Seite drückt
+  Synth.prototype._bangNow = function (st, main) {
+    var sr = this.sr, i, slot = -1;
+    this.bgEnv = Math.min(1.2, Math.max(this.bgEnv, 0.15) * 0.4 + st);
+    this.bgF = 62 + 30 * (this.rand() * 0.5 + 0.5);
+    for (i = 0; i < MAXP; i++) if (!this.pOn[i]) { slot = i; break; }
+    if (slot < 0) return;
+    this.pOn[slot] = 1; this.pR[slot] = 1; this.pE1[slot] = 1; this.pE2[slot] = 1;
+    this.pKr[slot] = Math.exp(-1 / (sr * 0.0006));
+    this.pK1[slot] = Math.exp(-1 / (sr * (0.005 + 0.004 * st)));
+    this.pK2[slot] = Math.exp(-1 / (sr * 0.035));
+    this.pAmp[slot] = this.fullAmp * (1.2 + 1.5 * st) * (main ? 1 : 0.6); this.pTail[slot] = 0.7; this.pNz[slot] = 1.6;
+    this.pWait[slot] = 0; this.pBank[slot] = this.rand() > 0 ? 1 : 0;
+    if (slot >= this.pHigh) this.pHigh = slot + 1;
   };
 
   Synth.prototype._controlComb = function () {
@@ -431,7 +518,7 @@
     var base = 0.18 + 0.32 * Math.pow(clamp((x - 0.2) / 0.6, 0, 1), 1.2);
     var comb = this.target.overrun ? Math.max(val(p.pump, 0.45) * (0.75 + 0.5 * Math.min(x, 1)), base * 0.9) : base + (1 - base) * Math.pow(load, 0.85 * (1 - 0.3 * agg));
     // Lastsprünge (Schalten, Gas weg, Schub) glätten – sonst knackt der Übergang; Gas geben schneller als Gas weg
-    this.combS += (comb - this.combS) * (1 - Math.exp(-CR / (sr * (comb > this.combS ? 0.05 : 0.08))));
+    this.combS += (comb - this.combS) * (1 - Math.exp(-CR / (sr * (comb > this.combS ? 0.03 : 0.055))));
     comb = this.combS;
     var cylF = Math.pow(P.cylVol / 0.5, 0.35) / Math.sqrt(Math.max(1, P.n) / 4) * clamp(rpm / 250, 0, 1);
     // ohne Last sind die Impulse weich (dunkel) und verlieren Pegel – oben im Drehzahlband ausgleichen
@@ -440,6 +527,7 @@
     // des Pegels von 30 %) – vor dem Kompressor ausgleichen, damit es oben lauter statt leiser wird
     var rpmComp = 1 + 2.4 * Math.pow(clamp((x - 0.3) / 0.6, 0, 1), 1.2);
     this.pulseAmp = comb * flow * cylF * noLoadLift * rpmComp * this.shiftG;
+    this.fullAmp = flow * cylF * rpmComp;
     this.noiseAmt = val(p.rasp, 0.05) * (0.01 + 0.99 * effLoad * effLoad) * (0.3 + 0.7 * Math.min(x, 1)) * this.shiftG;
     // Zylinder-Ungleichheit unter Last (bringt Halbordnungen = Brummen)
     this.unevW = (p.unev || 0) * Math.min(load, 1) * (0.3 + 0.7 * Math.pow(Math.min(x, 1), 2)) * (0.5 + inten);
@@ -487,6 +575,9 @@
     var dph = this.dph, rip = this.rip, phase = this.phase, dist = this.dist, next = this.next;
     var unevT = this.unevW * 0.22 / Math.max(N, 1), uTime = P.uTime;
     var amp = this.amp, ampStep = this.ampStep, drive = this.drive, dn = this.driveNorm;
+    var ratOn = this.ratMix > 0.002, ratMix = this.ratMix, ratLp = this.ratLp, ratEnv = this.ratEnv, kRatLp = this.kRatLp, fRat = this.fRat, fRat2 = this.fRat2;
+    var wAmp = this.wAmp, wInc = this.wInc, wPhase = this.wPhase, bovLev = this.bovLev || 0;
+    var bgEnv = this.bgEnv, bgPh = this.bgPh, bgF = this.bgF, bgK = Math.exp(-1 / (this.sr * 0.07)), outG = Math.pow(10, this.cfg.loudDb / 40);
     var seed = this.seed | 0, peak = 0, pre = 0, bad = false;
     var k, j, r, white, nz1 = this.nz1, nz2 = this.nz2, in0, in1, y, s, a, o = off * 2, e, d, step, hi;
     var bump = this.bump, bumpK = 1 - 1 / (this.sr * 0.08);
@@ -549,20 +640,44 @@
       // Innenraum: Gleichanteil weg, Bass-Dröhnen, Höhen gedämpft, weiche Sättigung, Schutz-Tiefpass
       s = fDc.run(s);
       s = fBoom.run(s);
+      if (ratOn) {
+        // Scheppern: Bassanteil hart begrenzt (ergibt Oberwellen, wie ein scheppernder Auspuff / Karosserie), auf die Hüllkurve
+        // normiert, damit es bei jeder Lautstärke gleich rau klingt; nur die Oberwellen (> 170 Hz) kommen dazu
+        ratLp += (s - ratLp) * kRatLp;
+        a = ratLp < 0 ? -ratLp : ratLp; ratEnv += (a - ratEnv) * (a > ratEnv ? 0.01 : 0.0004);
+        e = ratLp / (ratEnv + 0.02) * 2.2; e = e > 1 ? 1 : (e < -1 ? -1 : e);
+        s += fRat2.run(fRat.run(e * (ratEnv + 0.02))) * ratMix * 2.0;
+      }
       s = fCab.run(s); if (useMid) s = fCab2.run(s);
       if (useTop) s = fTop.run(s);
       y = s * drive;
       s = y / (1 + (y < 0 ? -y : y)) * dn;
       s = fG.run(s);
       if (useBass) s = fBass.run(s);
+
       a = s < 0 ? -s : s; if (a > pre) pre = a;
       amp += ampStep;
-      s *= amp;
+      s *= amp * outG;
       if (s !== s) { s = 0; bad = true; } else if (s > 0.8 || s < -0.8) s = softLimit(s);
+      if (wAmp > 0 || bovLev > 0 || bgEnv > 0.002) {
+        // Zusatzklänge hinter dem Begrenzer. Turbo: Pfeifton (mit leichter Oberwelle), Ablassen = hochpassgefiltertes Rauschen.
+        // Knall: fallender tiefer Schlag und Knistern; der Rest wird dafür kurz zurückgenommen
+        wPhase += wInc; if (wPhase > TWO_PI) wPhase -= TWO_PI;
+        var fx = wAmp * (Math.sin(wPhase) + 0.3 * Math.sin(2 * wPhase)) + bovLev * (white - nz1);
+        if (bgEnv > 0.002) {
+          bgPh += TWO_PI * (bgF * (0.7 + 0.3 * bgEnv)) / this.sr; if (bgPh > TWO_PI) bgPh -= TWO_PI;
+          fx += this.fxVol * bgEnv * (0.5 * Math.sin(bgPh) + 0.22 * (white - nz1) * bgEnv + 0.12 * white * bgEnv * bgEnv);
+          s *= 1 - 0.55 * (bgEnv > 1 ? 1 : bgEnv);
+          bgEnv *= bgK;
+        }
+        s = s * (1 - 0.6 * (wAmp > 0.2 ? 0.2 : wAmp)) + fx;   // etwas Platz für den Pfeifton im dichten Klang
+        if (s > 0.8 || s < -0.8) s = softLimit(s);
+      }
       out[o++] = s; out[o++] = s;
       a = s < 0 ? -s : s;
       if (a > peak) peak = a;
     }
+    this.ratLp = ratLp; this.ratEnv = ratEnv; this.wPhase = wPhase; this.bgEnv = bgEnv; this.bgPh = bgPh;
     this.phase = phase; this.dist = dist; this.next = next; this.bump = bump;
     this.nz1 = nz1; this.nz2 = nz2;
     this.vib1 = vib1; this.vib2 = vib2;

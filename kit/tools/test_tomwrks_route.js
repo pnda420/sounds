@@ -137,8 +137,8 @@ test('SmartX: Kanal auflösen, Format aus dem Namen, kein Rückfall auf andere G
   assert.deepStrictEqual(E.formatOf('plug:smartx:CarLifeMedia_CF_48_STEREO'), { rate: 48000, ch: 2 });
   process.env.TOMWRKS_PYTHON = process.execPath; // irgendein vorhandenes Programm als "Python"
   const c = E.playerFor('plug:smartx:CarLifeMedia_CF_48_STEREO');
-  assert.deepStrictEqual(c.argv.slice(1), ['play', 'plug:smartx:CarLifeMedia_CF_48_STEREO', '48000', '60000', '2']);
-  assert.deepStrictEqual(E.playerFor('plug:smartx:Media_Overlay_Converter_Source_CF_24_MONO').argv.slice(3), ['24000', '60000', '1']);
+  assert.deepStrictEqual(c.argv.slice(1), ['play', 'plug:smartx:CarLifeMedia_CF_48_STEREO', '48000', '40000', '2']);
+  assert.deepStrictEqual(E.playerFor('plug:smartx:Media_Overlay_Converter_Source_CF_24_MONO').argv.slice(3), ['24000', '40000', '1']);
   assert.deepStrictEqual(E.playerFor('mix:CarPlayMain_CF_48_STEREO').argv.slice(1), ['mix', 'CarPlayMain_CF_48_STEREO', '24000']);
   assert.ok(E.playerFor('default') === null && E.playerFor(undefined) === null, 'nur die Tonkanäle des Autos');
 });
@@ -155,9 +155,10 @@ test('Ausgabeformat: Stereo, Mono gemittelt, Grundpegel, nichts läuft über', (
 // ---- Synthese (synth.js v2) ----------------------------------------------------
 const Synth = require(path.join(ROOT, 'tools/tomwrks-audiod/synth.js'));
 const Profiles = require(path.join(ROOT, 'tools/tomwrks-audiod/profiles.js'));
-function drive(id, sr, secs, fn) {
+function drive(id, sr, secs, fn, cfgExtra) {
   const s = new Synth(sr);
-  s.configure({ profile: id, volume: 1, intensity: 0.7 });
+  // Fehlzündungen und Lader-Pfeifen (nur Profile b58, b58x, v8x) haben eigene Tests unten; hier der Grundklang
+  s.configure(Object.assign({ profile: id, volume: 1, intensity: 0.7, backfirePct: 0, turboPct: 0 }, cfgExtra || {}));
   s._setProfile(id); s.pending = null; s._reset();
   const blk = Math.round(sr / 100), f = new Float32Array(blk * 2), out = new Float32Array(Math.round(secs * sr));
   let peak = 0;
@@ -233,7 +234,10 @@ test('keine Knackser: niedrige Drehzahl unter Last, Schaltknicke, Gas weg (Spitz
 test('keine Patscher, kein Mechanik-Klicken, kein Turbo- oder Ansaugrauschen, kein Zischen', () => {
   const src = fs.readFileSync(path.join(ROOT, 'tools/tomwrks-audiod/synth.js'), 'utf8');
   assert.ok(!/popRate|popHeat|fBov|mechEnv|turboGain|fTurbo|inGain|fHelm|fHiss|hissT|HISS_AMT/.test(src));
-  assert.ok(Profiles.list.every((p) => p.popRate === undefined && p.turbo === undefined && p.intake === undefined && p.bov === undefined));
+  assert.ok(Profiles.list.every((p) => p.popRate === undefined && p.intake === undefined && p.bov === undefined));
+  // Lader, Fehlzündungen und Scheppern gibt es nur in den dafür gedachten Profilen (alle anderen bleiben sauber)
+  const fx = Profiles.list.filter((p) => p.turbo || p.backfire || p.rattle).map((p) => p.id);
+  assert.deepStrictEqual(fx, ['b58', 'b58x', 'v8x']);
 });
 
 test('Rauschen nur als Hauch: mindestens 36 dB unter dem Motorton', () => {
@@ -243,7 +247,7 @@ test('Rauschen nur als Hauch: mindestens 36 dB unter dem Motorton', () => {
     const full = drive(id, 24000, 4, fn).out;
     p.rasp = 0; const clean = drive(id, 24000, 4, fn).out; p.rasp = rasp;
     const db = 20 * Math.log10(rms(full.map((v, i) => v - clean[i])) / rms(clean));
-    assert.ok(db < -36, id + ': Rauschen ' + db.toFixed(1) + ' dB');
+    assert.ok(db < (p.rattle > 0.5 ? -28 : -36), id + ': Rauschen ' + db.toFixed(1) + ' dB');
   }
 });
 
@@ -402,7 +406,7 @@ test('Einstellungen: Telefon/Ansagen-Option, Experten- und Motor-Gruppe, Tonwege
 
 test('Profile: Auswahl (Standard Power Four), kein Sechser/Dezent/Elektro mehr', () => {
   assert.strictEqual(Profiles.DEFAULT, 'turbo4');
-  assert.deepStrictEqual(Profiles.ids, ['turbo4', 'supra', 'b58', 'boxer', 'boxer6', 'turbo5', 'v8', 'v10', 'v12']);
+  assert.deepStrictEqual(Profiles.ids, ['turbo4', 'supra', 'b58', 'b58x', 'boxer', 'boxer6', 'turbo5', 'v8', 'v8x', 'v10', 'v12']);
   assert.strictEqual(Profiles.get('subtle').id, 'turbo4', 'alte gespeicherte Auswahl fällt auf den Standard zurück');
   assert.ok(Profiles.list.every((p) => p.layout.length && p.desc));
   const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/tomwrks_sound/app.json'), 'utf8'));
@@ -446,8 +450,9 @@ test('Oberfläche: Profil-Knöpfe zwei je Reihe, groß, bis unten; Lautstärke s
   const UI = require(path.join(ROOT, 'apps/tomwrks_sound/ui.js'));
   const all = UI.hits(Profiles.list, true), chips = all.filter((h) => h.act === 'profile');
   assert.strictEqual(new Set(chips.slice(0, 2).map((c) => c.y)).size, 1, 'erste Reihe: zwei Knöpfe');
-  assert.ok(chips[2].y > chips[0].y, 'dritter Knopf in der nächsten Reihe');
-  chips.forEach((c) => assert.ok(c.w >= 400 && c.h >= 70, c.key + ' ' + c.w + 'x' + c.h));
+  const per = chips.filter((c) => c.y === chips[0].y).length;
+  assert.ok(per === (Profiles.list.length > 10 ? 3 : 2) && chips[per].y > chips[0].y, 'Knöpfe je Reihe: ' + per);
+  chips.forEach((c) => assert.ok(c.w >= 300 && c.h >= 70, c.key + ' ' + c.w + 'x' + c.h));
   const last = chips[chips.length - 1];
   assert.ok(last.y + last.h >= 500 && last.y + last.h <= 516, 'unterste Reihe reicht bis unten: ' + (last.y + last.h));
   const vp = all.find((h) => h.key === 'vol+'), vm = all.find((h) => h.key === 'vol-');
@@ -455,7 +460,7 @@ test('Oberfläche: Profil-Knöpfe zwei je Reihe, groß, bis unten; Lautstärke s
   [vp, vm].forEach((h) => assert.ok(h.w >= 80 && h.w === h.h, 'quadratisch: ' + h.w + 'x' + h.h));
   // schmale Ansicht: alles noch bedienbar groß
   UI.hits(Profiles.list, false).forEach((h) => assert.ok(h.w >= 80 && h.h >= 60 && h.x + h.w <= 1140, h.key));
-  assert.strictEqual(chips.length, 9, 'neun Sounds = fünf Reihen (die Knöpfe werden dafür etwas niedriger)');
+  assert.strictEqual(chips.length, Profiles.list.length, 'alle Sounds als Knopf (ab 11 drei je Reihe, bei vier Reihen)');
 });
 
 test('Lautstärke-Regler: antippen und ziehen', () => {
@@ -1158,7 +1163,7 @@ test('App: Tool älter als die App wird angezeigt', () => {
 
 test('Profile: Namen, Bauart, Umstellung gelöschter Sounds', () => {
   const names = Profiles.list.map((p) => p.name);
-  assert.deepStrictEqual(names, ['Power Four', 'Supra', 'B58', 'Flat Four', 'Flat Six', 'Rally Five', 'Muscle V8', 'Track V10', 'Grand V12']);
+  assert.deepStrictEqual(names, ['Power Four', 'Supra', 'B58', 'B58 Brutal', 'Flat Four', 'Flat Six', 'Rally Five', 'Muscle V8', 'V8 Brutal', 'Track V10', 'Grand V12']);
   assert.ok(!/turbo/i.test(Profiles.list.map((p) => p.name + p.desc).join()), 'kein "Turbo" in Namen und Beschreibungen');
   const UI = require(path.join(ROOT, 'apps/tomwrks_sound/ui.js'));
   const texts = [];
@@ -1530,7 +1535,7 @@ test('Schalteffekt (Klang): kurzer Lastabfall, weich zurück – alle Profile oh
   for (const id of Profiles.ids) {
     const run = (shift, effect) => {
       const s = new Synth(SR);
-      s.configure({ profile: id, volume: 1, intensity: 0.7, shiftEffect: effect });
+      s.configure({ profile: id, volume: 1, intensity: 0.7, shiftEffect: effect, backfirePct: 0, turboPct: 0 });
       s._setProfile(id); s.pending = null; s._reset();
       const blk = SR / 100, f = new Float32Array(blk * 2), out = new Float32Array(SR * 4); let peak = 0;
       for (let pos = 0; pos + blk <= out.length; pos += blk) {
@@ -1606,7 +1611,7 @@ test('B58: Leerlauf bis Abregeln und Schub – kein NaN, kein Übersteuern, nich
   assert.ok(wot > refW * 0.7 && wot < refW * 1.4, 'Pegel B58 ' + wot.toFixed(3) + ' vs Supra ' + refW.toFixed(3));
 });
 
-test('Oberfläche: Gang groß neben dem Drehzahlmesser, 9 Profile passen auf die Seite', () => {
+test('Oberfläche: Gang groß neben dem Drehzahlmesser, alle Profile passen auf die Seite', () => {
   const UI = require(path.join(ROOT, 'apps/tomwrks_sound/ui.js'));
   const calls = [];
   const g = { rect() {}, rrect() {}, line() {}, arc() {}, text(t, x, y, size, col, al, w) { calls.push({ t: String(t), size, w }); } };
@@ -1622,7 +1627,8 @@ test('Oberfläche: Gang groß neben dem Drehzahlmesser, 9 Profile passen auf die
   ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'N', 'R', 'P', '-'].forEach((ch) => assert.ok(codes.indexOf(ch.charCodeAt(0)) >= 0, 'Gang-Schrift hat "' + ch + '"'));
   const chips = UI.hits(Profiles.list, true).filter((h) => h.act === 'profile');
   assert.strictEqual(chips.length, Profiles.list.length);
-  chips.forEach((c, i) => { assert.ok(c.y + c.h <= 516 && c.h >= 70, c.key); if (i >= 2) assert.ok(c.y >= chips[i - 2].y + chips[i - 2].h, 'Reihen überlappen nicht'); });
+  const per = chips.filter((c) => c.y === chips[0].y).length;
+  chips.forEach((c, i) => { assert.ok(c.y + c.h <= 516 && c.h >= 70, c.key); if (i >= per) assert.ok(c.y >= chips[i - per].y + chips[i - per].h, 'Reihen überlappen nicht'); });
 });
 
 test('Node 8: Dateien von App und Dienst nutzen keine neuere Syntax (?., ??, catch ohne Bindung, ||=)', () => {
@@ -1663,6 +1669,163 @@ test('Repository: kein BMW-SDK, IDs und Manifeste stimmen, jedes gelesene Signal
     (m[2].match(/^ {6}(\w+): v =>/gm) || []).forEach((l) => { const field = l.trim().split(':')[0]; n++; assert.ok(app.signals[ifaces[m[1]]] && app.signals[ifaces[m[1]]][field], ifaces[m[1]] + '.' + field + ' fehlt in app.json "signals"'); });
   }
   assert.ok(n >= 6, 'abonnierte Felder gefunden: ' + n);
+});
+
+// ---- Brutal: Backfire, Turbo, Scheppern, Lautstärke-Reserve, Bass, Reaktionszeit -------------------------------------------
+/** Synth-Lauf mit Zugriff auf den Zustand; fn(t) liefert die Fahrdaten, cb(synth, t) wird nach jedem 10-ms-Block gerufen. */
+function runFx(id, secs, fn, cfg, cb) {
+  const sr = 24000, s = new Synth(sr);
+  s.configure(Object.assign({ profile: id, volume: 1, intensity: 0.7 }, cfg || {}));
+  s._setProfile(id); s.pending = null; s._reset();
+  const blk = sr / 100, f = new Float32Array(blk * 2), out = new Float32Array(Math.round(secs * sr)); let peak = 0;
+  for (let pos = 0; pos + blk <= out.length; pos += blk) {
+    s.setParams(fn(pos / sr)); peak = Math.max(peak, s.render(f, blk));
+    for (let i = 0; i < blk; i++) out[pos + i] = f[i * 2];
+    if (cb) cb(s, pos / sr);
+  }
+  return { out, peak, s };
+}
+/** Energie im Band [f1, f2] Hz (Goertzel-Gitter), Zeitfenster a..b Sekunden */
+function bandE(x, a, b, f1, f2) {
+  let e = 0; const i0 = Math.round(a * 24000), i1 = Math.round(b * 24000);
+  for (let f = f1; f < f2; f *= 1.03) { let re = 0, im = 0; for (let i = i0; i < i1; i++) { const w = 2 * Math.PI * f * i / 24000; re += x[i] * Math.cos(w); im += x[i] * Math.sin(w); } e += re * re + im * im; }
+  return e / ((i1 - i0) * (i1 - i0));
+}
+/** Stärkster einzelner Ton (Goertzel-Gitter 0,5 %) in [f1, f2]: ein Pfeifton ragt als Linie heraus, Motorklang ist breit */
+function tonePeak(x, a, b, f1, f2) {
+  let best = 0; const i0 = Math.round(a * 24000), i1 = Math.round(b * 24000);
+  for (let f = f1; f < f2; f *= 1.005) { let re = 0, im = 0; for (let i = i0; i < i1; i++) { const w = 2 * Math.PI * f * i / 24000; re += x[i] * Math.cos(w); im += x[i] * Math.sin(w); } best = Math.max(best, (re * re + im * im) / ((i1 - i0) * (i1 - i0))); }
+  return best;
+}
+const LIFT = (t) => t < 2 ? { rpm: 2500 + 1500 * t / 2, load: 1, speed: 80 } : { rpm: 4000 - 500 * (t - 2), load: 0, overrun: true, speed: 80 };
+function bangs(id, cfg, fn, secs) {
+  let n = 0, was = false;
+  const r = runFx(id, secs || 8, fn || LIFT, cfg, (s) => { const on = s.bgEnv > 0.3; if (on && !was) n++; was = on; });
+  return { n, peak: r.peak, out: r.out };
+}
+
+test('Backfire: nur im Schub nach Last, nur in den Brutal-Profilen, abschaltbar, ohne NaN und Übersteuern', () => {
+  for (const id of ['b58x', 'v8x', 'b58']) {
+    const on = bangs(id, { turboPct: 0 }), off = bangs(id, { backfirePct: 0, turboPct: 0 });
+    assert.strictEqual(off.n, 0, id + ': aus = keine Knaller');
+    assert.ok(on.n >= (id === 'b58' ? 2 : 5), id + ': Knaller im Schub ' + on.n);
+    assert.ok(on.n <= 90, id + ': nicht pausenlos (' + on.n + ')');
+    assert.ok(on.peak <= 1 && on.out.every((v) => v === v), id + ': Spitze ' + on.peak);
+    // kalt (nie Last gehabt): keine Fehlzündungen
+    assert.strictEqual(bangs(id, { turboPct: 0 }, (t) => ({ rpm: 4000 - 300 * t, load: 0, overrun: true, speed: 80 }), 5).n, 0, id + ': ohne vorherige Last kein Knall');
+    // unter Last: keine
+    assert.strictEqual(bangs(id, { turboPct: 0 }, (t) => ({ rpm: 3000 + 300 * t, load: 1, speed: 80 }), 4).n, 0, id + ': unter Last kein Knall');
+  }
+  assert.strictEqual(bangs('turbo4', {}).n, 0, 'Power Four bleibt sauber');
+  assert.ok(bangs('b58x', { turboPct: 0, backfirePct: 2 }).n >= bangs('b58x', { turboPct: 0, backfirePct: 0.5 }).n, 'mehr Prozent, mehr Knaller');
+});
+
+test('Backfire: Knall gut hörbar (Schlag mit Tiefen) und im Rest nur kurz zur Seite gedrückt', () => {
+  const r = runFx('b58x', 8, LIFT, { turboPct: 0 }, null);
+  const x = r.out; let best = 0;
+  // 20-ms-Fenster: der lauteste Tiefton-Anteil im Schub muss deutlich über dem Median liegen (sonst geht der Knall im dichten Klang unter)
+  const lows = [];
+  for (let a = 2.2; a + 0.02 < 8; a += 0.02) lows.push(bandE(x, a, a + 0.02, 50, 110));
+  const med = lows.slice().sort((p, q) => p - q)[lows.length >> 1];
+  best = Math.max.apply(null, lows);
+  assert.ok(best > med * 2.5, 'Tiefton-Spitze ' + (best / med).toFixed(1) + 'x über dem Median');
+});
+
+test('Backfire: Hochschalten unter Last in den Brutal-Profilen knallt am Ende der Unterbrechung', () => {
+  for (const id of ['b58x', 'v8x']) {
+    let n = 0, was = false;
+    runFx(id, 3, (t) => { const p = { rpm: 5200 - (t > 1.5 ? 1200 * Math.min(t - 1.5, 0.3) : 0), load: 1, speed: 100 }; if (Math.abs(t - 1.5) < 1e-6) p.shift = 1; return p; }, { turboPct: 0 },
+      (s, t) => { const on = s.bgEnv > 0.3; if (on && !was && t > 1.5) n++; was = on; });
+    assert.ok(n >= 1, id + ': Knall beim Schalten ' + n);
+  }
+});
+
+test('Turbo: Pfeifton steigt mit Ladedruck, fehlt ohne Turbo-Profil und bei 0 %, Ablassgeräusch nach Gas weg', () => {
+  const steady = (t) => ({ rpm: 4200, load: t < 0.2 ? 0 : 1, speed: 100 });
+  let fw = 2826;   // Pfeiffrequenz des Dienstes bei diesem Tempo (aus dem Zustand des Synthesizers)
+  const hi = (cfg, id) => { const r = runFx(id || 'b58x', 5, steady, Object.assign({ backfirePct: 0 }, cfg)); if (!cfg.turboPct && cfg.turboPct !== 0) fw = r.s.wInc * 24000 / (2 * Math.PI) || fw; return { e: tonePeak(r.out, 3.5, 4.5, fw * 0.99, fw * 1.01), r }; };   // Pfeifton bei vollem Ladedruck: 2600 Hz * (1 + 0,1 * Drehzahlanteil), also rund 2,8 kHz
+  const on = hi({}), off = hi({ turboPct: 0 });
+  assert.ok(fw > 2000 && fw < 3500, 'Pfeiffrequenz ' + fw);
+  assert.ok(on.e > off.e * 4, 'Pfeifen hörbar: ' + (on.e / off.e).toFixed(1) + 'x');
+  assert.ok(on.r.peak <= 1 && on.r.out.every((v) => v === v));
+  assert.ok(Math.abs(hi({}, 'turbo4').e - hi({ turboPct: 0 }, 'turbo4').e) < 1e-12, 'Power Four ohne Turbo: Einstellung ohne Wirkung');
+  // Lader braucht Zeit: kurz nach Gasgeben noch kaum Pfeifen, später voll
+  const early = runFx('b58x', 3, steady, { backfirePct: 0 }), earlyE = tonePeak(early.out, 0.25, 0.45, fw * 0.99, fw * 1.01);
+  assert.ok(earlyE < on.e * 0.5, 'Lader-Trägheit: früh ' + earlyE.toExponential(1) + ' vs spät ' + on.e.toExponential(1));
+  // Gas weg: Ablassen (bovLev > 0) und abfallender Ladedruck
+  let bov = 0, wAfter = 0;
+  runFx('b58x', 6, (t) => t < 3 ? { rpm: 4200, load: 1, speed: 100 } : { rpm: 3800, load: 0, overrun: true, speed: 100 }, { backfirePct: 0 },
+    (s, t) => { if (t > 3 && t < 3.6) bov = Math.max(bov, s.bovLev); if (t > 5.5) wAfter = Math.max(wAfter, s.wAmp); });
+  assert.ok(bov > 0.01, 'Ablassgeräusch nach Gas weg: ' + bov);
+  assert.ok(wAfter < 0.02, 'Pfeifen klingt ab: ' + wAfter);
+});
+
+test('Scheppern: mehr Oberwellen im Bass bei höherem Wert, ohne Profil-Wert keine Wirkung', () => {
+  const drv = (t) => ({ rpm: 2000 + 1000 * t, load: 0.9, speed: 70 });
+  const e = (id, pct) => { const r = runFx(id, 3, drv, { backfirePct: 0, turboPct: 0, rattlePct: pct }); assert.ok(r.out.every((v) => v === v) && r.peak <= 1); return bandE(r.out, 1, 3, 200, 900); };
+  assert.ok(e('b58x', 2) > e('b58x', 0) * 1.15, 'Oberwellen: ' + (e('b58x', 2) / e('b58x', 0)).toFixed(2) + 'x');
+  assert.ok(e('v8x', 2) > e('v8x', 0) * 1.1);
+  assert.strictEqual(e('turbo4', 2), e('turbo4', 0), 'Power Four: unverändert');
+});
+
+test('Lautstärke-Reserve: jede Stufe lauter (Effektivwert), nie über 1, kein NaN', () => {
+  const rms = (a) => Math.sqrt(a.reduce((x, v) => x + v * v, 0) / a.length);
+  let last = 0;
+  for (const db of [0, 6, 12, 18]) {
+    const r = runFx('turbo4', 3, () => ({ rpm: 2800, load: 0.6, speed: 80 }), { volume: 0.8, loudDb: db });
+    const v = rms(r.out.subarray(24000));
+    assert.ok(r.peak <= 1 && r.out.every((x) => x === x), db + ' dB: Spitze ' + r.peak);
+    assert.ok(v > last, db + ' dB: ' + v.toFixed(3) + ' > ' + last.toFixed(3)); last = v;
+  }
+  const quiet = rms(runFx('turbo4', 3, () => ({ rpm: 2800, load: 0.6, speed: 80 }), { volume: 0.8, loudDb: 0 }).out.subarray(24000));
+  assert.ok(last > quiet * 1.2, '+18 dB mindestens 20 % mehr Effektivwert: ' + (last / quiet).toFixed(2));
+});
+
+test('Bass: bis +14 dB, kräftig mehr Tiefton, ohne Übersteuern', () => {
+  const e = (db) => { const r = runFx('b58x', 3, () => ({ rpm: 2800, load: 0.6, speed: 80 }), { backfirePct: 0, turboPct: 0, bassDb: db }); assert.ok(r.peak <= 1 && r.out.every((v) => v === v)); return bandE(r.out, 1, 3, 40, 120); };
+  assert.ok(e(14) > e(0) * 1.5, 'Bass +14: ' + (e(14) / e(0)).toFixed(2) + 'x');
+  assert.ok(e(8) > e(0) * 1.2);
+  const s = new Synth(24000); s.configure({ bassDb: 40 }); assert.strictEqual(s.cfg.bassDb, 14, 'Grenze +14 dB');
+});
+
+test('Reaktion: Drehzahlsprung kommt in unter 70 ms an, Vorhersage der App ist einstellbar, Vorlauf des Dienstes knapp', async () => {
+  const s = new Synth(24000); s.configure({ profile: 'supra', volume: 1 }); s._setProfile('supra'); s.pending = null; s._reset();
+  const f = new Float32Array(480);
+  for (let k = 0; k < 40; k++) { s.setParams({ rpm: 2000, load: 0.5, speed: 50 }); s.render(f, 240); }
+  const from = s.rpm; let hit = -1;
+  const to = s._virtualRpm(3000);
+  for (let k = 1; k <= 20; k++) { s.setParams({ rpm: 3000, load: 0.5, speed: 50 }); s.render(f, 240); if (hit < 0 && (s.rpm - from) / (to - from) >= 0.9) hit = k * 10; }
+  assert.ok(hit > 0 && hit <= 70, '90 % des Sprungs nach ' + hit + ' ms');
+  assert.ok(E.FB_LEAD_MS <= 60 && E.FB_LEAD_START <= 120, 'Vorlauf ' + E.FB_LEAD_MS + '/' + E.FB_LEAD_START + ' ms');
+  // Vorhersage der App: predictMs schreibt die Drehzahl um slope * predictMs fort
+  const aheadFor = async (pm) => {
+    const car = fakeCar(); car.feed.getCfg = () => ({ loadSource: 'auto', maxTorque: 400, carIdle: 800, predictMs: pm });
+    const samples = []; car.feed.on('sample', (x) => samples.push(x));
+    car.feed.start(); await settle();
+    const t0 = Clock.now; let now = t0(); Clock.now = () => now;
+    try { for (let i = 0; i < 12; i++) { now += 50; car.rpm(2000 + i * 50); } } finally { Clock.now = t0; }
+    car.feed.stop();
+    const last = samples[samples.length - 1]; return last.rpm - (2000 + 11 * 50);
+  };
+  const a0 = await aheadFor(0), a100 = await aheadFor(100), a200 = await aheadFor(200);
+  assert.ok(Math.abs(a0) < 1, 'Vorhersage aus: ' + a0);
+  assert.ok(a100 > 50 && a200 > a100 * 1.5, 'Vorhersage wirkt: ' + a100.toFixed(0) + ' / ' + a200.toFixed(0) + ' U/min voraus');
+});
+
+test('Einstellungen: Lautstärke-Reserve, Scheppern, Fehlzündungen, Turbo, Vorhersage in app.json und an den Dienst durchgereicht', () => {
+  const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/tomwrks_sound/app.json'), 'utf8'));
+  const main = fs.readFileSync(path.join(ROOT, 'apps/tomwrks_sound/main.js'), 'utf8');
+  const get = (k) => app.settings.find((x) => x.key === k);
+  assert.deepStrictEqual(get('loudDb').options.map((o) => o[0]), [0, 3, 6, 9, 12, 15, 18]);
+  assert.deepStrictEqual(get('bassDb').options.map((o) => o[0]).slice(-3), [8, 10, 12]);
+  ['rattle', 'backfire', 'turbo'].forEach((k) => { assert.strictEqual(get(k).default, 100); assert.ok(get(k).options.some((o) => o[0] === 0) && get(k).options.some((o) => o[0] === 200), k); });
+  assert.strictEqual(get('predictMs').default, 100);
+  [['loudDb', 'loudDb'], ['rattle', 'rattlePct'], ['backfire', 'backfirePct'], ['turbo', 'turboPct']].forEach(([setting, cfg]) => {
+    assert.ok(new RegExp(cfg + ': num\\(g\\(\'' + setting + '\'\\)').test(main), cfg + ' wird an den Dienst geschickt');
+    assert.ok(Object.prototype.hasOwnProperty.call(new Synth(24000).cfg, cfg), cfg + ' kennt der Synthesizer');
+  });
+  assert.ok(/predictMs: num\(g\('predictMs'\), 100\)/.test(main));
+  ['b58x', 'v8x'].forEach((id) => assert.ok(get('profile').options.some((o) => o[0] === id)));
 });
 
 (async () => {
