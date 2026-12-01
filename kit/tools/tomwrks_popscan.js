@@ -17,7 +17,8 @@ const Profiles = require(path.join(ROOT, 'tools/tomwrks-audiod/profiles.js'));
 const FX = process.argv.indexOf('--fx') >= 0;
 const args = process.argv.slice(2).filter((a) => a !== '--quiet' && a !== '--fx');
 const quiet = process.argv.indexOf('--quiet') >= 0;
-const ids = args.length ? args : Profiles.ids;
+// künstliche Klänge schweben und flattern absichtlich (Tremolo): der Vergleich mit dem Median gilt dort nicht
+const ids = args.length ? args : Profiles.ids.filter((i) => Profiles.get(i).kind !== 'electric');
 const SR = 24000, SPIKE = 3.2;
 
 // Fahrt mit Schaltvorgängen (Lastknick 0.25 für 0,22 s wie im Simulator) und Lastwechseln

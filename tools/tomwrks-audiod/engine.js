@@ -425,6 +425,7 @@ Engine.prototype.configure = function (cfg) {
 Engine.prototype.setDevice = function (d) {
   const self = this, old = this.out;
   this.device = d;
+  this.synth.configure({ center: !isMix(d) });   // Overlay (mono) statt Musikstrom (stereo)
   this.out = new Output(function () { self._changed(); }, this.log, { device: resolveSmartx(d) });
   this.out.underruns = old.underruns; this.out.xruns = old.xruns;
   old.stop(true);

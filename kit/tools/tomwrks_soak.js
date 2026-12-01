@@ -140,7 +140,9 @@ for (const id of Profiles.ids) {
       // Knacken: 5-ms-Fenster, Spitze im Hochpass gegen die lauteren 10 % der Fenster 150 ms davor/danach.
       // (Der Median wäre bei regelmäßigen Zündimpulsen, die auf jedes 2./3. Fenster fallen, zu niedrig – ein echter
       // Knackser ragt auch über die lautesten Zündimpulse seiner Umgebung heraus.)
-      if (vol > 0) { const c = findClicks(out, pos, vol, marks); if (c.n) fail(c.n + ' Knackser, zuerst bei ' + c.first); }
+      // künstliche Klänge mit Flattern und Rauschen (Furzmobil, Kater) haben absichtlich Spitzen
+      const v = Profiles.get(id).voice, flutter = v && v.trem && v.noise;
+      if (vol > 0 && !flutter) { const c = findClicks(out, pos, vol, marks); if (c.n) fail(c.n + ' Knackser, zuerst bei ' + c.first); }
       // Ton vorhanden, wenn Lautstärke > 0
       let e = 0;
       for (let i = 0; i < pos; i++) e += out[i] * out[i];

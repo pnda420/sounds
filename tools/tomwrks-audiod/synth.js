@@ -38,6 +38,11 @@
   'use strict';
 
   var TWO_PI = Math.PI * 2;
+  // Wellenformen der künstlichen Klänge (kind 'electric'), je 2048 Werte, obertonarm (kein Aliasing, nichts Schrilles)
+  var WAVES = (function () {
+    function make(h) { var t = new Float32Array(2048), i, k, m = 0; for (i = 0; i < 2048; i++) { for (k = 0; k < h.length; k++) t[i] += h[k] * Math.sin(2 * Math.PI * (k + 1) * i / 2048); m = Math.max(m, Math.abs(t[i])); } for (i = 0; i < 2048; i++) t[i] /= m; return t; }
+    return { sin: make([1]), saw: make([1, 0.5, 0.33, 0.25, 0.2, 0.17]), brass: make([1, 0.9, 0.75, 0.55, 0.4, 0.28, 0.18, 0.1]), sq: make([1, 0, 0.33, 0, 0.2, 0, 0.14]), organ: make([1, 0.6, 0.35, 0.4, 0, 0.2, 0, 0.18]) };
+  })();
   var CR = 32;               // Control-Rate
   var INV32 = 1 / 4294967296;
   var C_EXH = 520;           // Schallgeschwindigkeit im heißen Abgas (m/s)
@@ -73,6 +78,9 @@
   // Boxenschutz (0 aus, 1 normal, 2 stark): Ganz am Ende wird der Tiefton (unter PROT_HZ) auf PROT_LOW begrenzt und alles unter
   // 35 Hz entfernt – das hebt die Membranen weit aus, ohne dass man viel hört. PROT_TOP: Pegel insgesamt.
   var PROT_HZ = 140, PROT_LOW = [1, 0.42, 0.26], PROT_TOP = [1, 0.92, 0.65];
+  // center: Overlay-Weg. Er ist mono und spielt (so klang es im Auto) über den kleinen Lautsprecher in der Mitte des
+  // Armaturenbretts; der kann keinen Bass. Dort steiler Hochpass, tiefer Anteil bis 260 Hz früher begrenzt, etwas Luft nach oben.
+  var CEN_HP = [35, 95, 140], CEN_HZ = 260, CEN_LOW = [1, 0.34, 0.2], CEN_TOP = [1, 0.8, 0.5];
   var DUCK_GAIN = 0.25;      // abgesenkt (Telefon, Ansage): ~-12 dB
   var LIM_FROM = 0.9, LIM_SLOPE = 0.45;
   var COMP_T = 0.15, COMP_EXP = 0.667, COMP_MAKEUP = 3.0;
@@ -168,7 +176,7 @@
       enabled: true, profile: Profiles.DEFAULT,
       volume: 0.6, intensity: 0.7, sport: false, duck: false, mode: null, hold: false,
       speedVol: 4, startSound: true, bassDb: 0, barkPct: 1, shiftEffect: true,
-      custom: null, protect: 0, loudDb: 0, subDb: 0, react: 1, rattlePct: 1, turboPct: 1, backfirePct: 1,
+      custom: null, protect: 0, center: false, dsg: false, loudDb: 0, subDb: 0, react: 1, rattlePct: 1, turboPct: 1, backfirePct: 1,
       carIdle: 800, carRedline: 4800
     };
     this.target = { rpm: 800, load: 0, speed: 0, overrun: false };
@@ -177,6 +185,9 @@
     this.hotLoad = 0; this.spool = 0; this.wPhase = 0; this.bovT = -1; this.bovAmt = 0; this.bfPrevOver = false; this.fullAmp = 0.1;
     this.ratEnv = 0; this.ratLp = 0; this.ratMix = 0; this.wAmp = 0; this.wInc = 0; this.wFlut = 0;
     this.bgEnv = 0; this.bgPh = 0; this.bgF = 60; this.bgQ = []; this.fxVol = 0; this.bovLev = 0;
+    this.dsgT = -1; this.dsgAmt = 0; this.dsgPh = 0; this.dsgLp = 0; this.dsgLev = 0; this.dsgInc = 0;
+    this.vBuf = new Float32Array(CR); this.dBuf = new Float32Array(CR);
+    this.ePh = new Float64Array(8); this.eInc = new Float64Array(8); this.eLev = new Float64Array(8); this.eAmp = 0; this.eStep = 0; this.eNz = 0; this.eLp = 0; this.eLp2 = 0; this.eTr = 0; this.eTrInc = 0; this.eSw = 0;
     this.shiftT = -1; this.shiftAmt = 0; this.shiftG = 1;   // Schalteffekt: Zeit seit Beginn (-1 = aus), Stärke, aktuelle Pegelabsenkung
     this.rpm = 800; this.load = 0; this.speed = 0;
     this.gain = 0; this.vol = 0; this.amp = 0; this.ampStep = 0;
@@ -211,8 +222,8 @@
     this.fSub = new Biquad(); this.fBass = new Biquad(); this.fTop = new Biquad(); this.topDb = 0;
     this.fGuard.set('lp', 6500, 0.71, sr); // nach dem Innenraum-Tiefpass reicht 2. Ordnung
     this.fDc.set('hp', 24, 0.7, sr);
-    this.fProt = new Biquad(); this.fProt.set('hp', 35, 0.7, sr); this.kPr = onePole(PROT_HZ, sr);
-    this.prL1 = 0; this.prL2 = 0; this.prEnv = 0; this.prG = 1; this.prTop = 1;
+    this.fProt = new Biquad(); this.fProt2 = new Biquad(); this.protSet = ''; this._setProt();
+    this.prL1 = 0; this.prL2 = 0; this.prEnv = 0; this.prG = 1; this.prPk = 0; this.prTop = 1;
     this.fRat.set('hp', 170, 0.7, sr); this.fRat2.set('lp', 1000, 0.7, sr); this.kRatLp = 1 - Math.exp(-2 * Math.PI * 240 / sr);
 
     this._setProfile(this.cfg.profile);
@@ -244,6 +255,15 @@
     for (var i = 0; i < P.n; i++) this.hdrWait[i] = Math.max(0, Math.round(P.hdr[i] / C_EXH * sr));
   };
 
+  Synth.prototype._setProt = function () {
+    var c = this.cfg, key = c.protect + '|' + !!c.center;
+    if (key === this.protSet) return;
+    this.protSet = key;
+    var f = c.center ? CEN_HP[c.protect] : 35;
+    this.fProt.set('hp', f, 0.7, this.sr); this.fProt2.set('hp', f, 0.7, this.sr);
+    this.kPr = onePole(c.center ? CEN_HZ : PROT_HZ, this.sr);
+  };
+
   Synth.prototype._k = function (sec) { return 1 - Math.exp(-CR / (this.sr * sec)); };
 
   /** Dröhn-Anhebung des Profils und Einstellung "Bass" (dB). */
@@ -268,7 +288,7 @@
     this.nz1 = 0; this.nz2 = 0;
     this.cycVar = 0; this.bump = 0; this.vib1 = 0; this.vib2 = 0; this.combS = 0.2;
     this.fBass.reset(); this.fSub.reset(); this.fTop.reset(); this.fRat.reset(); this.fRat2.reset(); this.ratLp = 0; this.ratEnv = 0; this.bovT = -1; this.bgEnv = 0; this.bgQ = [];
-    this.fProt.reset(); this.prL1 = 0; this.prL2 = 0; this.prEnv = 0; this.prG = 1;
+    this.fProt.reset(); this.fProt2.reset(); this.prL1 = 0; this.prL2 = 0; this.prEnv = 0; this.prG = 1; this.prPk = 0; this.prTop = (this.cfg.center ? CEN_TOP : PROT_TOP)[this.cfg.protect];
     var fl = [this.fMuff, this.fCabin, this.fCabin2, this.fBoom, this.fGuard, this.fDc];
     for (var i = 0; i < fl.length; i++) fl[i].reset();
   };
@@ -295,6 +315,8 @@
     this.cfg.bassDb = clamp(finite(+this.cfg.bassDb, 0), -8, 18);
     this.cfg.subDb = clamp(finite(+this.cfg.subDb, 0), 0, 12);
     this.cfg.protect = Math.round(clamp(finite(+this.cfg.protect, 0), 0, 2));
+    this._setProt();
+    if (!this.cfg.dsg) this.dsgT = -1;
     // Fehlzündungen ausgeschaltet: auch schon geplante Nachknaller nicht mehr spielen
     if (this.cfg.backfirePct === 0 || this.cfg.backfirePct === '0') this.bgQ = [];
     this.cfg.react = clamp(finite(+this.cfg.react, 1), 0.4, 2);
@@ -343,6 +365,7 @@
     this.target.overrun = !!p.overrun;
     // Hochschalten unter Last (App meldet shift = Stärke 0..1 genau einmal je Schaltvorgang): Schalteffekt starten
     var sh = finite(+p.shift, 0);
+    if (sh > 0.05 && this.cfg.dsg && this.startT < 0 && this.gain > 0.5) { this.dsgT = 0; this.dsgAmt = 0.6 + 0.4 * clamp(sh, 0, 1); }
     if (sh > 0.05 && this.cfg.shiftEffect && this.startT < 0 && this.gain > 0.5) { this.shiftT = 0; this.shiftAmt = clamp(sh, 0, 1); }
   };
 
@@ -432,6 +455,30 @@
     this.shiftG += (shT - this.shiftG) * (shT < this.shiftG ? this.kShDn : this.kShUp);
     this._controlFx(shT < 1 && this.shiftT >= SHIFT_CUT - 0.002 && this.shiftT < SHIFT_CUT + CR / sr * 1.5);
     this._controlComb();
+    // DSG: kurzes "Furz"-Geräusch direkt nach der Unterbrechung, fallender Ton
+    this.dsgLev = 0;
+    if (this.dsgT >= 0) {
+      var dt = this.dsgT - 0.05;
+      if (dt >= 0) { this.dsgLev = this.fxVol * this.dsgAmt * 0.5 * Math.min(1, dt / 0.012) * smooth((0.24 - dt) / 0.16); this.dsgInc = (115 - 190 * Math.min(dt, 0.24)) / sr; }
+      this.dsgT += CR / sr; if (dt > 0.24) this.dsgT = -1;
+    }
+    if (p.kind === 'electric') this._controlElec();
+  };
+
+  /** Künstliche Klänge: Tonlage folgt der Drehzahl, Pegel der Last; Profilfeld voice (siehe profiles.js). */
+  Synth.prototype._controlElec = function () {
+    var p = this.profile, v = p.voice, sr = this.sr, x = clamp((this.rpm - p.idleRpm) / (p.maxRpm - p.idleRpm), 0, 1), i;
+    var f = v.lo * Math.pow(v.hi / v.lo, x);
+    if (v.step) f = v.lo * Math.pow(2, Math.round(Math.log(f / v.lo) / Math.LN2 * v.step) / v.step);
+    this.eSw += (this.load - this.eSw) * this._k(v.swell || 0.05);
+    for (i = 0; i < v.parts.length; i++) {
+      this.eInc[i] = f * v.parts[i][0] / sr;
+      this.eLev[i] = v.parts[i][1] * (1 + (v.parts[i][3] || 0) * this.eSw);      // [3]: wächst mit der Last
+    }
+    this.eTrInc = v.trem ? (v.trem[0] + (v.trem[1] - v.trem[0]) * x) / sr : 0;
+    this.eNz = (v.noise || 0) * (0.25 + 0.75 * this.eSw) * (0.4 + 0.6 * x);
+    var t = (0.3 + 0.2 * x + 0.5 * this.eSw) * (this.target.overrun ? 0.75 : 1) * clamp(this.rpm / 300, 0, 1) * this.shiftG * 0.4;
+    this.eStep = (t - this.eAmp) * this._k(0.02) / CR;
   };
 
   // Turbo (Lader-Trägheit, Pfeifton, Ablassen), Fehlzündungen (Schub, Schalten) und Scheppern – alles je Profil und je Einstellung
@@ -584,6 +631,40 @@
     }
   };
 
+  // Eigene kleine Schleifen für die künstlichen Klänge und das DSG-Geräusch (höchstens CR Werte): In der großen Schleife unten
+  // kosteten sie auch die Motoren Rechenzeit
+  Synth.prototype._voiceBlock = function (n) {
+    var v = this.profile.voice, N = v.parts.length, b = this.vBuf, k, i, w, ph, inc, lev;
+    for (k = 0; k < n; k++) b[k] = 0;
+    for (i = 0; i < N; i++) {
+      w = WAVES[v.parts[i][2] || 'sin']; ph = this.ePh[i]; inc = this.eInc[i]; lev = this.eLev[i];
+      for (k = 0; k < n; k++) { ph += inc; if (ph >= 1) ph -= 1; b[k] += lev * w[(ph * 2048) | 0]; }
+      this.ePh[i] = ph;
+    }
+    if (v.noise) {
+      var kN = onePole(v.noiseHz || 900, this.sr), l1 = this.eLp, l2 = this.eLp2, nz = this.eNz * 4;
+      for (k = 0; k < n; k++) { l1 += (this.rand() - l1) * kN; l2 += (l1 - l2) * kN; b[k] += nz * l2; }
+      this.eLp = l1; this.eLp2 = l2;
+    }
+    if (v.trem) {
+      var t = this.eTr, ti = this.eTrInc, d = v.trem[2];
+      for (k = 0; k < n; k++) { t += ti; if (t >= 1) t -= 1; b[k] *= 1 - d * (0.5 + 0.5 * Math.cos(TWO_PI * t)); }
+      this.eTr = t;
+    }
+    var a = this.eAmp, st = this.eStep;
+    for (k = 0; k < n; k++) { a += st; b[k] *= a; }
+    this.eAmp = a;
+  };
+  Synth.prototype._dsgBlock = function (n) {
+    var b = this.dBuf, ph = this.dsgPh, lp = this.dsgLp, kD = onePole(700, this.sr), k;
+    for (k = 0; k < n; k++) {
+      ph += this.dsgInc * (1 + 0.3 * this.rand()); if (ph >= 1) ph -= 1;
+      lp += ((ph < 0.35 ? 1.3 : -0.7) * (1 + 0.4 * this.rand()) - lp) * kD;
+      b[k] = this.dsgLev * lp;
+    }
+    this.dsgPh = ph; this.dsgLp = lp;
+  };
+
   // ---------------------------------------------------------------------------
   // Audio-Schleife Verbrenner
   // ---------------------------------------------------------------------------
@@ -602,10 +683,14 @@
     var amp = this.amp, ampStep = this.ampStep, drive = this.drive, dn = this.driveNorm;
     var ratOn = this.ratMix > 0.002, ratMix = this.ratMix, ratLp = this.ratLp, ratEnv = this.ratEnv, kRatLp = this.kRatLp, fRat = this.fRat, fRat2 = this.fRat2;
     var wAmp = this.wAmp, wInc = this.wInc, wPhase = this.wPhase, bovLev = this.bovLev || 0;
-    var bgEnv = this.bgEnv, bgPh = this.bgPh, bgF = this.bgF, bgK = Math.exp(-1 / (this.sr * 0.07)), outG = Math.pow(10, this.cfg.loudDb / 40);
-    var prot = this.cfg.protect, prOn = prot > 0 || this.prTop < 0.999, prLow = PROT_LOW[prot], prTopT = PROT_TOP[prot], prTop = this.prTop, fProt = this.fProt;
-    var kPr = this.kPr, prL1 = this.prL1, prL2 = this.prL2, prEnv = this.prEnv, prG = this.prG;
+    var bgEnv = this.bgEnv, bgPh = this.bgPh, bgF = this.bgF, bgK = Math.exp(-1 / (this.sr * 0.07)), outG = this.cfg.protect ? 1 : Math.pow(10, this.cfg.loudDb / 40);   // mit Boxenschutz nicht über den Begrenzer hinaus (kracht)
+    var prot = this.cfg.protect, prOn = prot > 0 || this.prTop < 0.999, cen = !!this.cfg.center, prLow = (cen ? CEN_LOW : PROT_LOW)[prot], prTopT = (cen ? CEN_TOP : PROT_TOP)[prot], fProt2 = this.fProt2, prTop = this.prTop, fProt = this.fProt;
+    var kPr = this.kPr, prL1 = this.prL1, prL2 = this.prL2, prEnv = this.prEnv, prG = this.prG, prPk = this.prPk, prPkK = Math.exp(-1 / (this.sr * 0.12));
     var prA = 1 - Math.exp(-1 / (this.sr * 0.002)), prR = 1 - Math.exp(-1 / (this.sr * 0.15)), prS = 1 - Math.exp(-1 / (this.sr * 0.05));
+    var voice = this.profile.kind === 'electric', dsgOn = this.dsgLev > 0, dsgLev = this.dsgLev, vBuf = this.vBuf, dBuf = this.dBuf;
+    if (voice) this._voiceBlock(n);
+    if (dsgOn) this._dsgBlock(n);
+    if (voice) dph = 0;      // keine Zündungen rechnen
     var seed = this.seed | 0, peak = 0, pre = 0, bad = false;
     var k, j, r, white, nz1 = this.nz1, nz2 = this.nz2, in0, in1, y, s, a, o = off * 2, e, d, step, hi;
     var bump = this.bump, bumpK = 1 - 1 / (this.sr * 0.08);
@@ -665,6 +750,7 @@
       s = (0.55 * y + bark * radLp) * exMix + vib2 * vibMix;
 
 
+      if (voice) s = vBuf[k];
       // Innenraum: Gleichanteil weg, Bass-Dröhnen, Höhen gedämpft, weiche Sättigung, Schutz-Tiefpass
       s = fDc.run(s);
       s = fBoom.run(s);
@@ -688,11 +774,12 @@
       amp += ampStep;
       s *= amp * outG;
       if (s !== s) { s = 0; bad = true; } else if (s > 0.8 || s < -0.8) s = softLimit(s);
-      if (wAmp > 0 || bovLev > 0 || bgEnv > 0.002) {
+      if (wAmp > 0 || bovLev > 0 || bgEnv > 0.002 || dsgOn) {
         // Zusatzklänge hinter dem Begrenzer. Turbo: Pfeifton (mit leichter Oberwelle), Ablassen = hochpassgefiltertes Rauschen.
         // Knall: fallender tiefer Schlag und Knistern; der Rest wird dafür kurz zurückgenommen
         wPhase += wInc; if (wPhase > TWO_PI) wPhase -= TWO_PI;
         var fx = wAmp * (Math.sin(wPhase) + 0.3 * Math.sin(2 * wPhase)) + bovLev * (white - nz1);
+        if (dsgOn) { fx += dBuf[k]; s *= 1 - 0.5 * (dsgLev > 0.5 ? 1 : dsgLev * 2); }
         if (bgEnv > 0.002) {
           bgPh += TWO_PI * (bgF * (0.7 + 0.3 * bgEnv)) / this.sr; if (bgPh > TWO_PI) bgPh -= TWO_PI;
           fx += this.fxVol * bgEnv * (0.5 * Math.sin(bgPh) + 0.22 * (white - nz1) * bgEnv + 0.12 * white * bgEnv * bgEnv);
@@ -703,19 +790,22 @@
         if (s > 0.8 || s < -0.8) s = softLimit(s);
       }
       if (prOn) {
-        s = fProt.run(s);
+        s = fProt.run(s); if (cen) s = fProt2.run(s);
         prL1 += (s - prL1) * kPr; prL2 += (prL1 - prL2) * kPr;
         a = prL2 < 0 ? -prL2 : prL2; prEnv += (a - prEnv) * (a > prEnv ? prA : prR);
         e = prEnv > prLow ? prLow / prEnv : 1; prG += (e - prG) * (e < prG ? prA : prR);
         prTop += (prTopT - prTop) * prS;
-        s = (s - prL2 * (1 - prG)) * prTop;
-        if (s > 0.8 || s < -0.8) s = softLimit(s);
+        // Spitzen als Ganzes zurücknehmen statt abschneiden: der Hochpass macht die Wellen wieder spitzer
+        s = s - prL2 * (1 - prG); a = s < 0 ? -s : s;
+        prPk = a > prPk ? a : prPk * prPkK;
+        s *= prPk > prTop ? prTop / prPk : 1;
+        if (s > 0.98) s = 0.98; else if (s < -0.98) s = -0.98;
       }
       out[o++] = s; out[o++] = s;
       a = s < 0 ? -s : s;
       if (a > peak) peak = a;
     }
-    this.prL1 = prL1; this.prL2 = prL2; this.prEnv = prEnv; this.prG = prG; this.prTop = prTop;
+    this.prL1 = prL1; this.prL2 = prL2; this.prEnv = prEnv; this.prG = prG; this.prPk = prPk; this.prTop = prTop;
     this.ratLp = ratLp; this.ratEnv = ratEnv; this.wPhase = wPhase; this.bgEnv = bgEnv; this.bgPh = bgPh;
     this.phase = phase; this.dist = dist; this.next = next; this.bump = bump;
     this.nz1 = nz1; this.nz2 = nz2;

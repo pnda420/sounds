@@ -180,6 +180,36 @@
     turbo: 0.5, whistleHz: 2600, backfire: 0.5, rattle: 0.5
   });
 
+  // Künstliche Klänge (kind 'electric'): voice = { lo, hi: Grundton in Hz bei Leerlauf / Höchstdrehzahl, step: Stufen je Oktave (Tonleiter),
+  //   parts: [[Verhältnis, Pegel, Welle, mit Last]], trem: [Hz unten, Hz oben, Tiefe], noise, noiseHz, swell: Anstieg in s }
+  var E1 = [[0, 0], [360, 1]];
+  LIST.push(
+    { id: 'cinema', name: 'Cinema', desc: 'Elektro: großes Kino, Blech und Chor schwellen an', kind: 'electric', layout: E1, displacement: 3, idleRpm: 800, maxRpm: 6000, boomHz: 70, boomDb: 4, cabinHz: 1700, drive: 1.6, gain: 2.2,
+      voice: { lo: 41, hi: 110, swell: 0.35, parts: [[1, 0.5, 'brass', 1], [1.004, 0.4, 'brass', 1], [1.5, 0.2, 'brass', 1.5], [2, 0.3, 'saw'], [4, 0.12, 'sin', 1], [6, 0.07, 'sin', 1.5]], trem: [1, 5, 0.15] } },
+    { id: 'ship', name: 'Raumschiff', desc: 'Elektro: schwebend, singt beim Beschleunigen', kind: 'electric', layout: E1, displacement: 3, idleRpm: 800, maxRpm: 6000, boomHz: 70, boomDb: 4, cabinHz: 1700, drive: 1.6, gain: 2.2,
+      voice: { lo: 65, hi: 330, swell: 0.15, parts: [[1, 0.5, 'sin'], [1.012, 0.5, 'sin'], [0.5, 0.5, 'saw'], [1.5, 0.25, 'sin', 1.5], [2.01, 0.15, 'sin', 2]], trem: [3, 11, 0.35] } },
+    { id: 'jet', name: 'Düsenjet', desc: 'Rauscht und heult wie eine Turbine', kind: 'electric', layout: E1, displacement: 3, idleRpm: 800, maxRpm: 6000, boomHz: 70, boomDb: 4, cabinHz: 1700, drive: 1.6, gain: 2.2,
+      voice: { lo: 90, hi: 420, swell: 0.4, parts: [[1, 0.3, 'sin'], [2.03, 0.15, 'sin', 1], [0.25, 0.4, 'saw']], noise: 0.9, noiseHz: 600 } },
+    { id: 'arcade', name: '8-Bit', desc: 'Spielhalle: die Drehzahl als Tonleiter', kind: 'electric', layout: E1, displacement: 3, idleRpm: 800, maxRpm: 6000, boomHz: 70, boomDb: 4, cabinHz: 1700, drive: 1.6, gain: 2.2,
+      voice: { lo: 65, hi: 392, step: 12, parts: [[1, 0.6, 'sq'], [0.5, 0.35, 'sq'], [2, 0.15, 'sq', 1]], trem: [8, 16, 0.4] } },
+    { id: 'orgel', name: 'Orgel', desc: 'Kirchenorgel mit vollem Werk', kind: 'electric', layout: E1, displacement: 3, idleRpm: 800, maxRpm: 6000, boomHz: 70, boomDb: 4, cabinHz: 1700, drive: 1.6, gain: 2.2,
+      voice: { lo: 55, hi: 220, step: 12, swell: 0.12, parts: [[1, 0.5, 'organ'], [0.5, 0.4, 'sin'], [1.4983, 0.25, 'organ', 1], [2, 0.25, 'organ', 1], [1.2599, 0.18, 'organ', 1]], trem: [5, 6, 0.1] } },
+    { id: 'furz', name: 'Furzmobil', desc: 'Flattert, knattert, peinlich', kind: 'electric', layout: E1, displacement: 3, idleRpm: 800, maxRpm: 6000, boomHz: 70, boomDb: 4, cabinHz: 1700, drive: 1.6, gain: 2.2,
+      voice: { lo: 48, hi: 130, parts: [[1, 0.7, 'brass'], [1.07, 0.4, 'brass'], [0.5, 0.3, 'sq']], trem: [13, 34, 0.65], noise: 0.35, noiseHz: 350 } },
+    { id: 'kater', name: 'Kater', desc: 'Schnurrt im Leerlauf, faucht beim Gasgeben', kind: 'electric', layout: E1, displacement: 3, idleRpm: 800, maxRpm: 6000, boomHz: 70, boomDb: 4, cabinHz: 1700, drive: 1.6, gain: 2.2,
+      voice: { lo: 26, hi: 75, swell: 0.08, parts: [[2, 0.5, 'brass'], [3.02, 0.25, 'saw', 1.5]], trem: [22, 38, 0.8], noise: 0.8, noiseHz: 500 } },
+    { // Wankel: schnelle, gleichmäßige Zündungen, im Leerlauf ungleich (Brap)
+      id: 'wankel', name: 'Wankel', desc: 'Brap im Leerlauf, sägt oben heraus',
+      layout: [[0, 0], [180, 1], [360, 0], [540, 1]], displacement: 2.6, idleRpm: 1500, maxRpm: 9000, blowdown: 90, flowExp: 0.6,
+      headerM: 0.4, headerRatio: 1.15, headerSpread: 0.1, pipeM: 1.9, pipeLp: 2300, chamberM: 0.28, mufflerHz: 1250, mufflerQ: 0.9, unev: 0.3, variance: 0.5, idleRip: 0.6,
+      boomHz: 85, drive: 2.0, rasp: 0.012, pipeFb: 0.3, chamberFb: 0.22, cabinHz: 1900, boomDb: 5, midDb: 0, exhaust: 1, bark: 0.9, vib: 0.5, vibHz: 130, topDb: 5, gain: 4.5 },
+    { // Traktor: vier große Zylinder, langsam
+      id: 'traktor', name: 'Traktor', desc: 'Vier große Zylinder, tuckert gemütlich',
+      layout: [[0, 0], [180, 1], [360, 1], [540, 0]], displacement: 4.5, idleRpm: 900, maxRpm: 4000, blowdown: 60, flowExp: 0.6,
+      headerM: 0.8, headerRatio: 1.2, headerSpread: 0.1, pipeM: 2.0, pipeLp: 2000, chamberM: 0.35, mufflerHz: 800, mufflerQ: 0.7, unev: 0.25, variance: 0.5, idleRip: 0.6,
+      boomHz: 70, drive: 1.8, rasp: 0.01, pipeFb: 0.28, chamberFb: 0.22, cabinHz: 1500, boomDb: 6, midDb: -1, exhaust: 0.9, bark: 0.45, vib: 0.9, vibHz: 110, topDb: 4, gain: 3 }
+  );
+
   var BY_ID = {};
   LIST.forEach(function (p, i) { p.index = i; BY_ID[p.id] = p; });
 
@@ -190,6 +220,7 @@
       if (!c) return p;
       function n(v, d, lo, hi) { v = +v; if (!isFinite(v)) v = d; return Math.max(lo, Math.min(hi, v)); }
       var cyl = n(c.cyl, 6, 4, 12);
+      p._prep = null;      // Zylinder und Hubraum neu berechnen (synth.js, prepare)
       p.layout = CUSTOM_LAYOUTS[cyl] || I6;
       p.displacement = n(c.disp, 3, 0.8, 9);
       p.maxRpm = n(c.maxRpm, 6500, 3500, 10000);

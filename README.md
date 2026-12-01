@@ -68,6 +68,15 @@ Der Rest ist das, was Sound Drive schon konnte:
 | **Grand V12** | Seidig und mächtig, singt oben heraus. |
 | **XTREME** | Experimentell: tief, hochdrehend, Turbo, Flammen. |
 | **Custom** | Selbst eingestellt. |
+| **Cinema** | Elektro: großes Kino, Blech und Chor schwellen an |
+| **Raumschiff** | Elektro: schwebend, singt beim Beschleunigen |
+| **Düsenjet** | Rauscht und heult wie eine Turbine |
+| **8-Bit** | Spielhalle: die Drehzahl als Tonleiter |
+| **Orgel** | Kirchenorgel mit vollem Werk |
+| **Furzmobil** | Flattert, knattert, peinlich |
+| **Kater** | Schnurrt im Leerlauf, faucht beim Gasgeben |
+| **Wankel** | Brap im Leerlauf, sägt oben heraus |
+| **Traktor** | Vier große Zylinder, tuckert gemütlich |
 
 **Hörproben** (so, wie sie im Auto ankommen: 24 kHz mono; Leerlauf, Vollgas bis 4800 U/min, Schub, Konstantfahrt,
 Teillast): [B58](docs/audio/tomwrks_b58_24k.wav) · [B58 Brutal](docs/audio/tomwrks_b58x_24k.wav) ·
@@ -112,8 +121,8 @@ sonst spielen zwei Motorsounds über denselben Audiokanal – die andere in den 
 
 | Komponente | Version |
 |---|---|
-| TomWrks Sound (App) | 1.1.0 |
-| TomWrks Sound Audio (Tool) | 1.1.0 |
+| TomWrks Sound (App) | 1.2.0 |
+| TomWrks Sound Audio (Tool) | 1.2.0 |
 
 Nur für **iDrive 7** (`"mguHmi": ["ID7"]`). Neu und im Auto noch nicht bestätigt sind Gangsignal, Schalteffekt und das
 B58-Profil – das Grundgerüst (Tonweg, Dienst, Synthese) stammt unverändert aus Sound Drive.

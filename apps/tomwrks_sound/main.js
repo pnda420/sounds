@@ -28,7 +28,7 @@ const CarRoute = require('./car_route');
 const Diagnose = require('./diagnose');
 const Clock = require('./clock');
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 // eigener Reiter "Sound" neben "Settings" im Kopf des Kits (führt aus den Einstellungen zurück)
 const TAB_INFO = { tabs: ['Sound'], sel: 0, badges: [] };
 // Audiomanager-Verbindung: Sie braucht im Auto ~6 s, bis sie hörbar ist (CS_CONNECTED). Darum wird sie schon beim
@@ -38,7 +38,7 @@ const ROUTE_KEEP_MS = 120000;  // so lange nach dem letzten Lebenszeichen (Ton, 
 const BMW_SHOW_MS = 1800;      // so lange bleibt das Fenster für BMWs Lautstärkebalken nach dem letzten Dreh offen
 const WAKE_GAP_MS = 300000;    // so lange ohne Fahrzeugdaten = das Auto hat geschlafen
 const DEFAULTS = {
-  enabled: true, profile: Profiles.DEFAULT, volume: 80, loud: 1, bass: 0, protect: 1, turboOn: true, popsOn: true, shiftEffect: true, startSound: true,
+  enabled: true, profile: Profiles.DEFAULT, volume: 80, loud: 1, bass: 0, protect: 1, turboOn: true, popsOn: true, dsgOn: true, shiftEffect: true, startSound: true,
   muteParked: false, duck: true, knobMusic: true, radio: true, knobComp: 0, followMode: true, narrow: false, speedVol: 4, predictMs: 120, loadSource: 'auto', route: 'auto', knobCal: 'off',
   bmwVolume: true, maxTorque: 400, carIdle: 800, carRedline: 4800,
   cuCyl: 6, cuDisp: 3, cuMaxRpm: 6500, cuBoomHz: 66, cuBoomDb: 8, cuDrive: 2, cuRasp: 30, cuBark: 100, cuOpen: 70, cuTurbo: 50, cuWhistle: 2600, cuBackfire: 50, cuRattle: 50
@@ -104,6 +104,7 @@ function startCore(host) {
       loudDb: pickStep(LOUD_DB, num(g('loud'), 1)),
       protect: num(g('protect'), 1),
       turboPct: bool(g('turboOn')) ? 1 : 0,
+      dsg: bool(g('dsgOn')),
       backfirePct: bool(g('popsOn')) ? 1 : 0,
       custom: { cyl: num(g('cuCyl'), 6), disp: num(g('cuDisp'), 3), maxRpm: num(g('cuMaxRpm'), 6500), boomHz: num(g('cuBoomHz'), 66), boomDb: num(g('cuBoomDb'), 8),
         drive: num(g('cuDrive'), 2), rasp: num(g('cuRasp'), 30), bark: num(g('cuBark'), 100), open: num(g('cuOpen'), 70), turbo: num(g('cuTurbo'), 50),
@@ -164,7 +165,7 @@ function startCore(host) {
   });
 
   // Hochschalten unter Last (Gang + Last aus vehicle_feed.js): der Dienst spielt den Schalteffekt
-  feed.on('shift', e => { if (bool(setting(settings, 'shiftEffect'))) link.shift(e.strength); });
+  feed.on('shift', e => { if (bool(setting(settings, 'shiftEffect')) || bool(setting(settings, 'dsgOn'))) link.shift(e.strength); });
 
   // Fahrmodus: Sound wird in Eco dezenter, in Sport aggressiver (Einstellung "Sound folgt dem Fahrmodus")
   feed.on('mode', m => { driveMode = m; log.info('tomwrks: Fahrmodus ' + m); pushCfg(); });
@@ -375,6 +376,7 @@ mgu.run({
     const act = h => {
       if (h.act === 'profile') { set('profile', h.arg); if (h.arg === 'custom') { endDrag(); edit = true; } }
       else if (h.act === 'toggle') set(h.arg, !bool(get(h.arg)));
+      else if (h.act === 'page') { UI.nextPage(Profiles.list.length); HITS_BY = { narrow: mkHits(false), wide: mkHits(true) }; lastKey = ''; }
       else if (h.act === 'editClose') edit = false;
       else if (h.act === 'editReset') UI.CUSTOM.forEach(x => { if (get(x.key) !== DEFAULTS[x.key]) set(x.key, DEFAULTS[x.key]); });
       else if (h.act === 'edit') {
@@ -393,7 +395,8 @@ mgu.run({
       edit: UI.hitsEdit(wide).map(h => Object.assign({ run: () => act(h) }, h)),
       diag: UI.hitsDiag(wide, false).map(h => Object.assign({ run: () => act(h) }, h)),
       details: UI.hitsDiag(wide, true).map(h => Object.assign({ run: () => act(h) }, h)) });
-    const HITS_BY = { narrow: mkHits(false), wide: mkHits(true) };
+    UI.showPage(Profiles.ids.indexOf(String(get('profile'))), Profiles.list.length);   // Seite mit dem gewählten Sound
+    let HITS_BY = { narrow: mkHits(false), wide: mkHits(true) };
 
     // Zwei Betriebsarten des Kits (kit/runtime/display.js):
     //  - "Kit führt den Bildschirm" (cv.own: GPU-Renderer mit Touch-Weiterleitung): Touch und der iDrive-Knopf
@@ -470,7 +473,7 @@ mgu.run({
       const a = audioStatus(c), now = Clock.now(), k = c.cal();
       const ev = edit ? editValues() : null, tOn = bool(get('turboOn')), pOn = bool(get('popsOn'));
       if (diag && now - diag.at >= 500) { const m = c.diag(); if (JSON.stringify(m) !== JSON.stringify(diag.model)) { diag.model = m; diag.at = now; } }
-      const key = cfg.profile + '|' + tOn + pOn + (ev ? ev.join() : '') + '|' + cfg.enabled + '|' + cfg.volume + '|' + cfg.sport + '|' + cfg.mode + '|' + c.ui().wide + '|' + cfg.carRedline + '|' +
+      const dOn = bool(get('dsgOn')), key = cfg.profile + '|' + dOn + UI.page() + tOn + pOn + (ev ? ev.join() : '') + '|' + cfg.enabled + '|' + cfg.volume + '|' + cfg.sport + '|' + cfg.mode + '|' + c.ui().wide + '|' + cfg.carRedline + '|' +
         (s ? Math.round(s.rpm / 10) : '-') + '|' + c.gear() + '|' + Math.round(c.speed()) + '|' + a.text + '|' + a.ok + '|' +
         (diag ? diag.details + ':' + diag.page + ':' + diag.lines.length + ':' + diag.at : '') + (k ? '|' + k.vol + '|' + k.db + '|' + k.off : '');
       if (now - lastDraw < 33 || (key === lastKey && now - lastDraw < 1000)) return undefined;
@@ -488,7 +491,7 @@ mgu.run({
       st.redline = cfg.carRedline; st.volume = cfg.volume; st.enabled = cfg.enabled;
       st.sport = cfg.sport; st.demo = !s; st.mode = cfg.mode; st.wide = c.ui().wide; st.own = own;
       st.audio = a; st.cal = k;
-      st.diag = diag; st.turboOn = tOn; st.popsOn = pOn; st.edit = ev;
+      st.diag = diag; st.turboOn = tOn; st.popsOn = pOn; st.dsgOn = dOn; st.edit = ev;
       UI.draw(g, st);
       // Ziele nach dem Zeichnen registrieren (wie apps/dyno, live_data: nur wenn cv.own)
       if (own && typeof cv.target === 'function') {

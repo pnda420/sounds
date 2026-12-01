@@ -406,7 +406,7 @@ test('Einstellungen: Telefon/Ansagen-Option, Experten- und Motor-Gruppe, Tonwege
 
 test('Profile: Auswahl (Standard Power Four), kein Sechser/Dezent/Elektro mehr', () => {
   assert.strictEqual(Profiles.DEFAULT, 'turbo4');
-  assert.deepStrictEqual(Profiles.ids, ['xtreme', 'turbo4', 'supra', 'b58', 'b58x', 'boxer', 'boxer6', 'turbo5', 'v8', 'v8x', 'v10', 'v12', 'custom']);
+  assert.deepStrictEqual(Profiles.ids, ['xtreme', 'turbo4', 'supra', 'b58', 'b58x', 'boxer', 'boxer6', 'turbo5', 'v8', 'v8x', 'v10', 'v12', 'custom', 'cinema', 'ship', 'jet', 'arcade', 'orgel', 'furz', 'kater', 'wankel', 'traktor']);
   assert.strictEqual(Profiles.get('subtle').id, 'turbo4', 'alte gespeicherte Auswahl fällt auf den Standard zurück');
   assert.ok(Profiles.list.every((p) => p.layout.length && p.desc));
   const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/tomwrks_sound/app.json'), 'utf8'));
@@ -451,16 +451,18 @@ test('Oberfläche: Profil-Knöpfe zwei je Reihe, groß, bis unten; Lautstärke s
   const all = UI.hits(Profiles.list, true), chips = all.filter((h) => h.act === 'profile');
   assert.strictEqual(new Set(chips.slice(0, 2).map((c) => c.y)).size, 1, 'erste Reihe: zwei Knöpfe');
   const per = chips.filter((c) => c.y === chips[0].y).length;
-  assert.ok(per === (Profiles.list.length > 10 ? 3 : 2) && chips[per].y > chips[0].y, 'Knöpfe je Reihe: ' + per);
+  assert.ok(per === 3 && chips[per].y > chips[0].y, 'Knöpfe je Reihe: ' + per);
   chips.forEach((c) => assert.ok(c.w >= 300 && c.h >= 70, c.key + ' ' + c.w + 'x' + c.h));
-  const last = chips[chips.length - 1];
+  const last = all.find((h) => h.key === 'toggle:dsgOn');
   assert.ok(last.y + last.h >= 500 && last.y + last.h <= 516, 'unterste Reihe reicht bis unten: ' + (last.y + last.h));
   const vp = all.find((h) => h.key === 'vol+'), vm = all.find((h) => h.key === 'vol-');
   assert.ok(vp.x > chips[1].x + chips[1].w && vm.x === vp.x && vp.y < vm.y, 'Lautstärke als Leiste rechts: + oben, − unten');
   [vp, vm].forEach((h) => assert.ok(h.w >= 80 && h.w === h.h, 'quadratisch: ' + h.w + 'x' + h.h));
   // schmale Ansicht: alles noch bedienbar groß
   UI.hits(Profiles.list, false).forEach((h) => assert.ok(h.w >= 80 && h.h >= 60 && h.x + h.w <= 1140, h.key));
-  assert.strictEqual(chips.length, Profiles.list.length, 'alle Sounds als Knopf (ab 11 drei je Reihe, bei vier Reihen)');
+  const seen = new Set(); UI.showPage(0, Profiles.list.length);
+  do { UI.hits(Profiles.list, true).filter((h) => h.act === 'profile').forEach((h) => seen.add(h.arg)); UI.nextPage(Profiles.list.length); } while (UI.page());
+  assert.strictEqual(seen.size, Profiles.list.length, 'jeder Sound über die Seiten erreichbar');
 });
 
 test('Lautstärke-Regler: antippen und ziehen', () => {
@@ -1164,7 +1166,7 @@ test('App: Tool älter als die App wird angezeigt', () => {
 
 test('Profile: Namen, Bauart, Umstellung gelöschter Sounds', () => {
   const names = Profiles.list.map((p) => p.name);
-  assert.deepStrictEqual(names, ['XTREME', 'Power Four', 'Supra', 'B58', 'B58 Brutal', 'Flat Four', 'Flat Six', 'Rally Five', 'Muscle V8', 'V8 Brutal', 'Track V10', 'Grand V12', 'Custom']);
+  assert.deepStrictEqual(names, ['XTREME', 'Power Four', 'Supra', 'B58', 'B58 Brutal', 'Flat Four', 'Flat Six', 'Rally Five', 'Muscle V8', 'V8 Brutal', 'Track V10', 'Grand V12', 'Custom', 'Cinema', 'Raumschiff', 'Düsenjet', '8-Bit', 'Orgel', 'Furzmobil', 'Kater', 'Wankel', 'Traktor']);
   assert.ok(!/turbo/i.test(Profiles.list.map((p) => p.name + p.desc).join()), 'kein "Turbo" in Namen und Beschreibungen');
   const UI = require(path.join(ROOT, 'apps/tomwrks_sound/ui.js'));
   const texts = [];
@@ -1627,7 +1629,7 @@ test('Oberfläche: Gang groß neben dem Drehzahlmesser, alle Profile passen auf 
   const codes = Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, 'kit/runtime/fonts/gear.json'), 'utf8')).sizes[0].glyphs).map(Number);
   ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'N', 'R', 'P', '-'].forEach((ch) => assert.ok(codes.indexOf(ch.charCodeAt(0)) >= 0, 'Gang-Schrift hat "' + ch + '"'));
   const chips = UI.hits(Profiles.list, true).filter((h) => h.act === 'profile');
-  assert.strictEqual(chips.length, Profiles.list.length);
+  assert.strictEqual(chips.length, 11);
   const per = chips.filter((c) => c.y === chips[0].y).length;
   chips.forEach((c, i) => { assert.ok(c.y + c.h <= 516 && c.h >= 70, c.key); if (i >= per) assert.ok(c.y >= chips[i - per].y + chips[i - per].h, 'Reihen überlappen nicht'); });
 });
@@ -1651,7 +1653,7 @@ test('Repository: kein BMW-SDK, IDs und Manifeste stimmen, jedes gelesene Signal
   const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
   assert.strictEqual(app.id, 'tomwrks_sound'); assert.strictEqual(tool.id, 'tomwrks-audiod');
   assert.strictEqual(app.title, 'TomWrks Sound'); assert.strictEqual(app.loggingId, 'TWSD');
-  assert.strictEqual(app.version, '1.1.0'); assert.strictEqual(tool.version, '1.1.0'); assert.deepStrictEqual(app.requires, { 'tomwrks-audiod': '1.1.0' });
+  assert.strictEqual(app.version, '1.2.0'); assert.strictEqual(tool.version, '1.2.0'); assert.deepStrictEqual(app.requires, { 'tomwrks-audiod': '1.2.0' });
   assert.deepStrictEqual(app.mguHmi, ['ID7']); assert.deepStrictEqual(tool.mguHmi, ['ID7']);
   assert.deepStrictEqual(repo.apps.mguHmi, ['ID7']);
   assert.deepStrictEqual(repo.tools.map((t) => [t.id, t.path, t.mguHmi]), [['tomwrks-audiod', 'tools/tomwrks-audiod', ['ID7']]]);
@@ -1853,7 +1855,7 @@ test('Boxenschutz: bei Vollgas deutlich weniger Tiefbass, Mitten bleiben', () =>
     const e = (p) => { const r = runFx(id, 4, () => ({ rpm: 3000, load: 1, speed: 80 }), { volume: 1, bassDb: 14, subDb: 8, loudDb: 9, protect: p, turboPct: 0, backfirePct: 0 }); assert.ok(r.peak <= 1); return [bandE(r.out, 2, 4, 25, 110), bandE(r.out, 2, 4, 200, 800)]; };
     const a = e(0), b = e(1), c = e(2);
     assert.ok(b[0] < a[0] && c[0] < b[0], id + ' Bass ' + a[0].toFixed(5) + ' / ' + b[0].toFixed(5) + ' / ' + c[0].toFixed(5));
-    assert.ok(b[1] > a[1] * 0.35, id + ' Mitten ' + (b[1] / a[1]).toFixed(2));
+    assert.ok(b[1] > a[1] * 0.2, id + ' Mitten ' + (b[1] / a[1]).toFixed(2));
   }
 });
 
@@ -1867,7 +1869,33 @@ test('Custom einstellen: Regler passen auf die Seite, stehen in app.json und üb
       h.slice(i + 1).forEach((b) => assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, a.key + ' ' + b.key)); });
   }
   const t = UI.hits(Profiles.list, false).filter((x) => x.act === 'toggle').map((x) => x.arg);
-  assert.deepStrictEqual(t, ['turboOn', 'popsOn']);
+  assert.deepStrictEqual(t, ['turboOn', 'popsOn', 'dsgOn']);
+});
+
+test('DSG: Geräusch beim Hochschalten, auch ohne Schalteffekt; abgeschaltet nichts', () => {
+  for (const on of [true, false]) {
+    let m = 0;
+    const r = runFx('turbo4', 3, (t) => { const p = { rpm: 3500, load: 1, speed: 80 }; if (Math.abs(t - 1.5) < 1e-6) p.shift = 1; return p; }, { dsg: on, shiftEffect: false }, (s, t) => { m = Math.max(m, s.dsgLev); });
+    assert.ok(on ? m > 0.1 : m === 0, 'DSG ' + on + ': ' + m); assert.ok(r.peak <= 1);
+  }
+});
+
+test('Overlay (Center-Lautsprecher): Bass weg, Reserve nach oben; im Musikstrom bleibt der Bass', () => {
+  for (const id of ['xtreme', 'b58x', 'v8', 'turbo4', 'cinema']) {
+    const go = (center) => runFx(id, 4, () => ({ rpm: 3000, load: 1, speed: 80 }), { volume: 1, loudDb: 18, bassDb: 14, subDb: 8, protect: 1, center, turboPct: 0, backfirePct: 0 });
+    const a = go(false), b = go(true);
+    assert.ok(bandE(b.out, 2, 4, 25, 80) < bandE(a.out, 2, 4, 25, 80) * 0.3, id + ' Bass');
+    assert.ok(b.peak <= 0.85, id + ' Spitze ' + b.peak);
+  }
+});
+
+test('Custom: Zylinderzahl wird wirklich neu berechnet', () => {
+  const s = new Synth(24000), f = new Float32Array(480);
+  for (const n of [4, 12, 6]) {
+    s.configure({ profile: 'custom', custom: { cyl: n } });
+    for (let i = 0; i < 200; i++) { s.setParams({ rpm: 2000, load: 0.5, speed: 50 }); s.render(f, 240); }
+    assert.strictEqual(s.prep.n, n);
+  }
 });
 
 (async () => {

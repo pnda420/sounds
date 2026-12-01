@@ -53,8 +53,13 @@
   // mehr als 8 Profile: eine Reihe mehr, die Knöpfe werden entsprechend niedriger (Höhe bleibt gleich)
   // mehr als 10 Profile: drei Knöpfe je Reihe, damit es bei vier Reihen bleibt
   // zwei Felder mehr: Turbo und Pops an/aus
-  function setRows(n) { n += TOGGLES.length; COLS = n > 10 ? 3 : 2; CW = (VX - VGAP - X0 - (COLS - 1) * GAP) / COLS; ROWS = Math.max(4, Math.ceil(n / COLS)); CH = (BOTTOM - CHIP_Y - (ROWS - 1) * RGAP) / ROWS; }
-  var TOGGLES = [{ key: 'turboOn', name: 'Turbo' }, { key: 'popsOn', name: 'Pops' }];
+  function setRows(n) { COLS = 3; CW = (VX - VGAP - X0 - (COLS - 1) * GAP) / COLS; ROWS = 5; CH = (BOTTOM - CHIP_Y - (ROWS - 1) * RGAP) / ROWS; }
+  var TOGGLES = [{ key: 'turboOn', name: 'Turbo' }, { key: 'popsOn', name: 'Pops' }, { key: 'dsgOn', name: 'DSG' }];
+  // Sounds seitenweise: PER Kacheln, dazu "Mehr" und die Schalter (15 Felder, 3 je Reihe)
+  var PER = 11, PAGE = 0;
+  function pages(n) { return Math.max(1, Math.ceil(n / PER)); }
+  function nextPage(n) { PAGE = (PAGE + 1) % pages(n); }
+  function showPage(i, n) { PAGE = i >= 0 && i < n ? Math.floor(i / PER) : 0; }
   // Regler des Custom-Sounds (Werte: app.json)
   var CUSTOM = [['cuCyl', 'Zylinder'], ['cuDisp', 'Hubraum'], ['cuMaxRpm', 'Drehzahl'], ['cuBoomDb', 'Bass'], ['cuBoomHz', 'Basslage'], ['cuDrive', 'Härte'], ['cuRasp', 'Rauheit'],
     ['cuBark', 'Bellen'], ['cuOpen', 'Auspuff'], ['cuTurbo', 'Turbo'], ['cuWhistle', 'Turbo-Ton'], ['cuBackfire', 'Pops'], ['cuRattle', 'Scheppern']].map(function (x) { return { key: x[0], label: x[1] }; });
@@ -100,12 +105,13 @@
   function hits(profiles, wide) {
     setWide(wide); setRows(profiles.length);
     var out = [], i, c;
-    for (i = 0; i < profiles.length; i++) {
-      c = chipRect(i);
+    for (i = PAGE * PER; i < Math.min(profiles.length, (PAGE + 1) * PER); i++) {
+      c = chipRect(i - PAGE * PER);
       out.push({ key: 'profile:' + profiles[i].id, act: 'profile', arg: profiles[i].id, x: c.x, y: c.y, w: c.w, h: c.h, r: c.r });
     }
+    c = chipRect(PER); out.push({ key: 'page', act: 'page', arg: null, x: c.x, y: c.y, w: c.w, h: c.h, r: c.r });
     for (i = 0; i < TOGGLES.length; i++) {
-      c = chipRect(profiles.length + i);
+      c = chipRect(PER + 1 + i);
       out.push({ key: 'toggle:' + TOGGLES[i].key, act: 'toggle', arg: TOGGLES[i].key, x: c.x, y: c.y, w: c.w, h: c.h, r: c.r });
     }
     out.push({ key: 'vol+', act: 'vol', arg: 1, x: VX, y: CHIP_Y, w: VOLW, h: VB, r: 8 });
@@ -147,6 +153,7 @@
   // Untertitel eines Profils (Bauart)
   function kindOf(p) {
     if (!p) return '';
+    if (p.kind === 'electric') return 'Elektro / Synthesizer';
     var n = p.layout ? p.layout.length : 0;
     var v = { v8: 'V8', v10: 'V10', v12: 'V12', boxer: 'Boxer · 4 Zylinder', boxer6: 'Boxer · 6 Zylinder' }[p.id];
     return v || (n ? n + ' Zylinder' : '');
@@ -208,8 +215,8 @@
     g.line(x0, 96, x1, 96, 1.5, C.edge);
     g.line(x0, 96, x0 + 96, 96, 3, C.accent);
 
-    for (i = 0; i < s.profiles.length; i++) {
-      var c = chipRect(i), active = s.profiles[i].id === s.profile;
+    for (i = PAGE * PER; i < Math.min(s.profiles.length, (PAGE + 1) * PER); i++) {
+      var c = chipRect(i - PAGE * PER), active = s.profiles[i].id === s.profile;
       if (active) {
         g.rrect(c.x, c.y, c.w, c.h, c.r, C.accent);
         g.rect(c.x + 4, c.y + 2, c.w - 8, 2, C.hi); // Lichtkante oben
@@ -217,8 +224,11 @@
       g.text(s.profiles[i].name, c.x + c.w / 2, c.y + c.h / 2 + 11, s.wide ? 32 : (COLS === 3 ? 21 : 24), active ? '#ffffff' : '#c3ccd7', 'center', active ? false : 'light');
     }
 
+    var pr = chipRect(PER);
+    tile(g, pr.x, pr.y, pr.w, pr.h, pr.r, C.bg2, C.accent);
+    g.text('Mehr ' + (PAGE + 1) + '/' + pages(s.profiles.length), pr.x + pr.w / 2, pr.y + pr.h / 2 + 11, s.wide ? 28 : 21, C.accent2, 'center', 'light');
     for (i = 0; i < TOGGLES.length; i++) {
-      var tr = chipRect(s.profiles.length + i), on = !!s[TOGGLES[i].key];
+      var tr = chipRect(PER + 1 + i), on = !!s[TOGGLES[i].key];
       tile(g, tr.x, tr.y, tr.w, tr.h, tr.r, C.bg2, on ? C.ok : C.edge);
       g.text(TOGGLES[i].name + (on ? ' an' : ' aus'), tr.x + tr.w / 2, tr.y + tr.h / 2 + 11, s.wide ? 28 : 21, on ? C.ok : C.faint, 'center', 'light');
     }
@@ -342,5 +352,5 @@
     return out;
   }
 
-  return { W: W, H: H, colors: C, draw: draw, CUSTOM: CUSTOM, hits: hits, hitsEdit: hitsEdit, hitsDiag: hitsDiag, hitAt: hitAt, volAt: volAt, DIAG_LINES: DIAG_LINES, X1_NARROW: X1_NARROW, X1_WIDE: X1_WIDE };
+  return { W: W, H: H, colors: C, draw: draw, CUSTOM: CUSTOM, page: function () { return PAGE; }, nextPage: nextPage, showPage: showPage, hits: hits, hitsEdit: hitsEdit, hitsDiag: hitsDiag, hitAt: hitAt, volAt: volAt, DIAG_LINES: DIAG_LINES, X1_NARROW: X1_NARROW, X1_WIDE: X1_WIDE };
 });
