@@ -8,7 +8,7 @@
  * Schub, Konstantfahrt, Teillast) und misst je Abschnitt: Pegel (RMS, Spitze), spektralen Schwerpunkt, Anteil der
  * Energie über 1, 2 und 5 kHz, sowie die Rechenzeit. Mit --wav werden die Fahrten als WAV-Dateien
  * geschrieben (so, wie sie im Auto ankommen: --rate 24000 = Overlay-Kanal mono, Synthese direkt in 24 kHz).
- * Ausgabe "gain" = Vorschlag, damit alle Profile unter Vollgas gleich laut sind.
+ * --gain: rechnet den Pegelabgleich (Feld gain) aller Profile aus. Nach jeder Klangänderung an einem Profil nachziehen.
  */
 const fs = require('fs');
 const path = require('path');
@@ -85,6 +85,23 @@ function writeWav(file, mono, sr) {
   fs.writeFileSync(file, Buffer.concat([h, pcm]));
 }
 
+// --gain: Profil-gain berechnen (Vollgas in der Mitte des Drehzahlbands = Bezugspegel 1, gehörrichtig gemessen wie in synth.js)
+if (args.indexOf('--gain') >= 0) {
+  for (const id of ids.filter((x) => x !== '--gain').length ? ids.filter((x) => x !== '--gain') : Profiles.ids) {
+    let a = 0;
+    for (const x of [0.35, 0.55, 0.75]) {
+      const s = new Synth(24000), f = new Float32Array(480);
+      s.configure({ profile: id, volume: 0.5, carIdle: 800, carRedline: 4800, turboPct: 0, backfirePct: 0 });
+      s._setProfile(id); s.pending = null; s._reset();
+      for (let k = 0; k < 250; k++) { s.setParams({ rpm: 800 + 4000 * x, load: 1, speed: 0 }); s.render(f, 240); }
+      a += Math.log(Math.sqrt(s.lev)) / 3;
+    }
+    const want = 1 / Math.exp(a), has = Profiles.get(id).gain;
+    console.log(id.padEnd(8) + ' gain ' + want.toPrecision(3) + (Math.abs(want / has - 1) > 0.03 ? '   (im Profil: ' + has + ')' : ''));
+  }
+  process.exit(0);
+}
+
 const rows = [];
 for (const id of ids) {
   const s = new Synth(SR);
@@ -109,8 +126,7 @@ for (const id of ids) {
   }
   const full = new Float32Array(all.reduce((a, b) => a + b.length, 0));
   let o = 0; for (const a of all) { full.set(a, o); o += a.length; }
-  const wot = seg.find((x) => x[0] === 'Vollgas')[1];
-  rows.push({ id, seg, cpuMsPerS: Number(cpu) / 1e6 / total, gainHint: 0.25 / Math.max(wot.rms, 1e-6) });
+  rows.push({ id, seg, cpuMsPerS: Number(cpu) / 1e6 / total });
   if (wavDir) {
     fs.mkdirSync(wavDir, { recursive: true });
     const out = full;
@@ -119,7 +135,7 @@ for (const id of ids) {
 }
 
 for (const r of rows) {
-  console.log('\n' + r.id + '  (CPU ' + r.cpuMsPerS.toFixed(1) + ' ms pro s Audio, gain-Vorschlag x' + r.gainHint.toFixed(2) + ')');
+  console.log('\n' + r.id + '  (CPU ' + r.cpuMsPerS.toFixed(1) + ' ms pro s Audio)');
   for (const [name, a] of r.seg) {
     console.log('  ' + name.padEnd(9) + ' RMS ' + a.rms.toFixed(3) + '  Spitze ' + a.peak.toFixed(2) + '  Schwerpunkt ' +
       String(Math.round(a.centroid)).padStart(4) + ' Hz  >1k ' + (a.over1k * 100).toFixed(1) + ' %  >2k ' + (a.over2k * 100).toFixed(1) + ' %  >5k ' + (a.over5k * 100).toFixed(2) + ' %');

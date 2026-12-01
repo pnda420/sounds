@@ -92,7 +92,7 @@ function findClicks(out, pos, vol, marks) {
   const f = new Float32Array(BLK * 2), out = new Float32Array(SR * 3);
   for (let p = 0; p < out.length; p += BLK) { s.setParams({ rpm: 2200, load: 0.3, speed: 80 }); s.render(f, BLK); for (let i = 0; i < BLK; i++) out[p + i] = f[i * 2]; }
   const clean = findClicks(out, out.length, 0.8, []).n;
-  for (let i = 0; i < 24; i++) out[SR * 2 + i] += 0.1 * (1 - i / 24);   // klein, etwa so laut wie die früher gemeldeten Pops
+  for (let i = 0; i < 24; i++) out[SR * 2 + i] += 0.2 * (1 - i / 24);   // klein gegen den Motorton (Spitze rund 0,5)
   const hit = findClicks(out, out.length, 0.8, []).n;
   if (clean || !hit) { console.log('FAIL Selbsttest der Knackser-Erkennung: sauber ' + clean + ', mit Knackser ' + hit); process.exit(1); }
   console.log('Selbsttest: künstlicher Knackser erkannt, saubere Fahrt ohne Treffer');

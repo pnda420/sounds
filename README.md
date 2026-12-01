@@ -21,6 +21,10 @@ Schub blubbert er leise aus.
 
 Was gegenüber dem Original dazugekommen ist:
 
+- **Klang neu (1.3.0):** Alle Motoren sind an Ordnungsspektren echter Aufnahmen abgeglichen (V12 singt auf 6/12/18, V10 auf
+  5/10/15, der Cross-Plane-V8 blubbert mit 1,5/2,5/5,5/6,5). Neu sind ungleiche Zylinderbänke, sich aufsteilende Druckwellen unter
+  Last, Ansaugton der Sauger, Formanten je Motor und ein kurzer Raumklang. Der Ton wird nirgends mehr abgeschnitten: Regelung nach
+  Effektivwert und ein vorausschauender Begrenzer statt Sättigung.
 - **Gang auf der App-Seite:** Der eingelegte Gang steht groß in der Mitte des Drehzahlmessers (R, N, P oder die Ziffer),
   das Tempo darunter.
 - **Schalteffekt:** Schaltest du unter Last hoch, fällt der Sound kurz weg (Zündunterbrechung, rund 0,1 s) und kommt
@@ -29,10 +33,10 @@ Was gegenüber dem Original dazugekommen ist:
 - **Brutal:** Zwei neue Profile ohne Schalldämpfer, **B58 Brutal** und **V8 Brutal**: offen, heiser, mit Fehlzündungen und
   scheppernden Bässen, der B58 dazu mit Turbo-Pfeifen.
 - **Backfire:** Im Schub nach Last (und beim Hochschalten) knallt es: ein Schlag mit Tiefen und Knistern, dazu Nachknaller.
-  Nur in B58, B58 Brutal und V8 Brutal; die Zusatzklänge liegen hinter dem Begrenzer und gehen darum nicht im dichten Klang unter.
+  In B58, B58 Brutal, V8 Brutal, XTREME, Custom, Supra, Flat Four und Rally Five; die Zusatzklänge gehen mit in den Raumklang und in den Begrenzer.
 - **Turbo:** Der Ladedruck folgt Last und Drehzahl träge, der Pfeifton steigt mit ihm; bei Gas weg zischt das
   Ablassventil und der Lader fällt flatternd ab.
-- **Scheppern:** Der Bass wird hart begrenzt, die Oberwellen (200–1000 Hz) klingen wie ein scheppernder Auspuff und
+- **Scheppern:** Der Bass wird weich begrenzt, die Oberwellen (200–1000 Hz) klingen wie ein scheppernder Auspuff und
   eine scheppernde Karosserie.
 - **Lautstärke und Bass:** je eine Einstellung mit klaren Stufen; der **Boxenschutz** begrenzt den Tiefbass bei Vollgas.
 - **Auto-Lautstärke:** Der Motorsound folgt standardmäßig dem Lautstärkeknopf des Autos (Gruppe „Auto und Musik“).
@@ -55,17 +59,17 @@ Der Rest ist das, was Sound Drive schon konnte:
 
 | Profil | Charakter |
 |---|---|
-| **Power Four** (Standard) | Kräftiger Vierzylinder, auf das schmale Drehzahlband eines Diesels abgestimmt. |
+| **Power Four** (Standard) | Kräftiger Vierzylinder-Turbo, kernig und straff. |
 | **Supra** | Reihensechser: seidig und rauchig, dreht frei hoch. |
 | **B58** | BMW-Reihensechser 3.0 Turbo: rau, bassig, pfeift leise, knallt gelegentlich im Schub. |
 | **B58 Brutal** | Offene Anlage: heiser, Lader-Pfeifen, Knaller im Schub und beim Schalten, scheppernder Bass. |
 | **Flat Four** | Vierzylinder-Boxer mit dem bekannten Grummeln. |
-| **Flat Six** | Sechszylinder-Boxer: kehlig und sonor. |
+| **Flat Six** | Sechszylinder-Boxer (Sauger): kehlig, metallisch, schreit oben heraus. |
 | **Rally Five** | Fünfzylinder: trällernd, rau und kehlig. |
 | **Muscle V8** | Cross-Plane-V8 mit ungleichmäßigem Blubbern. |
 | **V8 Brutal** | Offene Anlage: donnernd, Fehlzündungen im Schub, scheppernder Bass. |
-| **Track V10** | Voller, dichter Zehnzylinder. |
-| **Grand V12** | Seidig und mächtig, singt oben heraus. |
+| **Track V10** | Heiserer Rennmotor, dreht hoch und schreit. |
+| **Grand V12** | Seidig im Keller, singt oben heraus, wenig Bass. |
 | **XTREME** | Experimentell: tief, hochdrehend, Turbo, Flammen. |
 | **Custom** | Selbst eingestellt. |
 | **Cinema** | Elektro: großes Kino, Blech und Chor schwellen an |
@@ -121,8 +125,8 @@ sonst spielen zwei Motorsounds über denselben Audiokanal – die andere in den 
 
 | Komponente | Version |
 |---|---|
-| TomWrks Sound (App) | 1.2.0 |
-| TomWrks Sound Audio (Tool) | 1.2.0 |
+| TomWrks Sound (App) | 1.3.0 |
+| TomWrks Sound Audio (Tool) | 1.3.0 |
 
 Nur für **iDrive 7** (`"mguHmi": ["ID7"]`). Neu und im Auto noch nicht bestätigt sind Gangsignal, Schalteffekt und das
 B58-Profil – das Grundgerüst (Tonweg, Dienst, Synthese) stammt unverändert aus Sound Drive.
@@ -146,6 +150,13 @@ node kit/tools/test_quick.js          # kurz, unter 15 s
 node kit/tools/test_quick.js --full   # alles samt Dauertests (einige Minuten)
 node kit/tools/tomwrks_calibrate.js b58 --wav docs/audio --rate 24000   # Hörprobe schreiben
 ```
+
+### Am PC testen
+
+Unter Windows `Simulator.cmd` doppelklicken (braucht nur Node.js) oder `node sim/server.js` starten. Der Browser zeigt den
+Bildschirm der App und spielt den Ton; gefahren wird mit Tastatur, Gamepad, Prüfstand oder Fahrprogramm. Es läuft der echte Code
+von App und Dienst; nachgebildet sind Auto, Audiomanager und Soundkarte (`alsa_play.py` läuft nicht). Speichern in
+`apps/tomwrks_sound` oder `tools/tomwrks-audiod` startet den betroffenen Teil neu.
 
 `profiles.js` muss in App und Dienst identisch sein (`cmp tools/tomwrks-audiod/profiles.js apps/tomwrks_sound/profiles.js`);
 die Tests prüfen das. **Das BMW-SDK (`oap-sdk/`) gehört nicht ins Repository** (steht in der `.gitignore`): Das Head Unit holt es sich selbst

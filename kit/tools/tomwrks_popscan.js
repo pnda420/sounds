@@ -6,7 +6,8 @@
  *
  * Fährt jedes Profil wie der Simulator: Leerlauf, Anfahren mit Hochschalten (Lastknick beim Schalten),
  * Gaswegnehmen bei hoher Drehzahl, Schub, erneutes Gasgeben, Konstantfahrt. In 5-ms-Fenstern wird die
- * Spitze (im Hochpass > 700 Hz, wo Klicks hervortreten) mit dem lauteren Median der 150 ms davor bzw. danach verglichen; Fenster über SPIKE (Faktor) gelten als Pop.
+ * Spitze (im Hochpass > 700 Hz, wo Klicks hervortreten) mit den lautesten 10 % der Fenster 150 ms davor bzw. danach verglichen; Fenster über SPIKE
+ * (Faktor) gelten als Pop. (Der Median wäre bei einzeln hörbaren Zündungen im Leerlauf zu niedrig, siehe tomwrks_soak.js.)
  * Gibt je Profil die Anzahl und die Zeitpunkte (mit Fahrphase) aus. Exit-Code 1, wenn welche gefunden wurden.
  */
 const path = require('path');
@@ -17,9 +18,9 @@ const Profiles = require(path.join(ROOT, 'tools/tomwrks-audiod/profiles.js'));
 const FX = process.argv.indexOf('--fx') >= 0;
 const args = process.argv.slice(2).filter((a) => a !== '--quiet' && a !== '--fx');
 const quiet = process.argv.indexOf('--quiet') >= 0;
-// künstliche Klänge schweben und flattern absichtlich (Tremolo): der Vergleich mit dem Median gilt dort nicht
+// künstliche Klänge schweben und flattern absichtlich (Tremolo): der Vergleich gilt dort nicht
 const ids = args.length ? args : Profiles.ids.filter((i) => Profiles.get(i).kind !== 'electric');
-const SR = 24000, SPIKE = 3.2;
+const SR = 24000, SPIKE = 2.2;
 
 // Fahrt mit Schaltvorgängen (Lastknick 0.25 für 0,22 s wie im Simulator) und Lastwechseln
 function scenario(t) {
@@ -56,9 +57,9 @@ for (const id of ids) {
   for (let w = 0; w + W <= n; w += W) { let m = 0; for (let i = w; i < w + W; i++) m = Math.max(m, Math.abs(y[i])); pk.push(m); }
   const hits = [];
   const R = 30; // ±150 ms
-  for (let i = R; i < pk.length - R; i++) {
-    // Bezug: der lautere der beiden Mediane davor/danach – ein Anstieg (Gas geben) ist kein Pop
-    const mb = pk.slice(i - R, i).sort((a, b) => a - b)[R >> 1], ma = pk.slice(i + 1, i + R + 1).sort((a, b) => a - b)[R >> 1];
+  for (let i = R; i < pk.length - R - 2; i++) {
+    // Bezug: der lautere der beiden Werte davor/danach – ein Anstieg (Gas geben) ist kein Pop
+    const mb = pk.slice(i - R, i - 1).sort((a, b) => a - b)[Math.floor(R * 0.9)], ma = pk.slice(i + 2, i + R + 2).sort((a, b) => a - b)[Math.floor(R * 0.9)];
     const med = Math.max(mb, ma);
     if (pk[i] > 0.004 && pk[i] > SPIKE * med) hits.push([(i * 0.005).toFixed(2), phase[Math.floor(i * W / blk)], (pk[i] / med).toFixed(1)]);
   }

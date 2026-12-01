@@ -21,7 +21,6 @@ const clock = { now: function () { const t = process.hrtime(); return 1e9 + t[0]
 
 // Synthese-Rate: 48 kHz wie die SmartX-Kanäle des Head Units (24-kHz-Kanäle bekommen je 2 Frames gemittelt)
 const RATE = Number(process.env.TOMWRKS_RATE) || 48000;
-const LIFT_DB = 2.5;
 const TICK_MS = 10;          // 100 Wakeups/s, solange Ton läuft – kleine Blöcke erlauben knappen Vorlauf
 const IDLE_TICK_MS = 200;    // ohne Ton nur 5 Wakeups/s; neue Fahrzeugdaten oder Testsound wecken sofort
 // so viel Audio liegt höchstens vor (muss > TICK_MS + Jitter des Head Units sein). 160 ms gibt Reserve,
@@ -502,12 +501,8 @@ Engine.prototype.stop = function () {
   this.out.stop();
 };
 
-/** Oben im Drehzahlband bis LIFT_DB lauter, am Ausgang: Die Synthese selbst ist dort schon am Anschlag. In 0,25-dB-Schritten. */
-Engine.prototype._lift = function () {
-  if (this.steady || this.synth.cfg.protect > 0) return 0;   // Boxenschutz: nicht noch einmal anheben
-  const s = this.synth, x = Math.max(0, Math.min(1, (s.rpm / s.profile.maxRpm - 0.45) / 0.4));
-  return Math.round(LIFT_DB * x * x * (3 - 2 * x) * 4) / 4;
-};
+/** Anhebung am Ausgang: keine mehr. Die Synthese regelt den Pegel selbst und endet im Begrenzer; jede Anhebung dahinter übersteuert. */
+Engine.prototype._lift = function () { return 0; };
 
 Engine.prototype._tick = function () {
   const now = clock.now(), synth = this.synth, out = this.out;

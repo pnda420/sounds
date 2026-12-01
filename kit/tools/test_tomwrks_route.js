@@ -179,13 +179,14 @@ function bandShare(x, sr, hz) { // Energieanteil oberhalb hz (einfache DFT über
   return hi / tot;
 }
 
-test('alle Profile: kein NaN, kein Übersteuern, kaum Energie über 2 kHz (nichts Schrilles)', () => {
+// Grenze an Aufnahmen abgeglichen (Ferrari, Lamborghini, BMW M5 V10 unter Last: 2-4 kHz bei -11 bis -18 dB)
+test('alle Profile: kein NaN, kein Übersteuern, wenig Energie über 2 kHz (nichts Schrilles)', () => {
   for (const id of Profiles.ids) {
     const r = drive(id, 24000, 5, (t) => t < 1 ? { rpm: 800, load: 0.05, speed: 0 } : { rpm: 1200 + 3500 * (t - 1) / 4, load: 1, speed: 30 + 60 * t / 5 });
     assert.ok(r.out.every((v) => v === v), id + ': NaN');
     assert.ok(r.peak <= 1 && r.peak > 0.05, id + ': Spitze ' + r.peak);
     const share = bandShare(r.out.subarray(r.out.length - 4800), 24000, 2000);
-    assert.ok(share < 0.08, id + ': ' + (share * 100).toFixed(1) + ' % über 2 kHz');
+    assert.ok(share < 0.13, id + ': ' + (share * 100).toFixed(1) + ' % über 2 kHz');
   }
 });
 
@@ -237,17 +238,18 @@ test('keine Patscher, kein Mechanik-Klicken, kein Turbo- oder Ansaugrauschen, ke
   assert.ok(Profiles.list.every((p) => p.popRate === undefined && p.intake === undefined && p.bov === undefined));
   // Lader, Fehlzündungen und Scheppern gibt es nur in den dafür gedachten Profilen (alle anderen bleiben sauber)
   const fx = Profiles.list.filter((p) => p.turbo || p.backfire || p.rattle).map((p) => p.id);
-  assert.deepStrictEqual(fx, ['xtreme', 'b58', 'b58x', 'v8x', 'custom']);
+  assert.deepStrictEqual(fx, ['xtreme', 'supra', 'b58', 'b58x', 'boxer', 'turbo5', 'v8x', 'custom']);
 });
 
-test('Rauschen nur als Hauch: mindestens 36 dB unter dem Motorton', () => {
+// etwas Rauschen in den Impulsen gehört dazu (ohne klingt es nach Orgel), aber nie als eigenes Geräusch
+test('Rauschen nur als Hauch: mindestens 26 dB unter dem Motorton', () => {
   const rms = (a) => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
   for (const id of Profiles.ids.filter((i) => Profiles.get(i).kind !== 'electric')) {
     const p = Profiles.get(id), rasp = p.rasp, fn = (t) => ({ rpm: 1100 + 3500 * t / 4, load: 1, speed: 60 });
     const full = drive(id, 24000, 4, fn).out;
     p.rasp = 0; const clean = drive(id, 24000, 4, fn).out; p.rasp = rasp;
     const db = 20 * Math.log10(rms(full.map((v, i) => v - clean[i])) / rms(clean));
-    assert.ok(db < (p.rattle > 0.5 ? -28 : -36), id + ': Rauschen ' + db.toFixed(1) + ' dB');
+    assert.ok(db < -26, id + ': Rauschen ' + db.toFixed(1) + ' dB');
   }
 });
 
@@ -572,10 +574,10 @@ test('Radio: Einstellung "kein Motorsound bei Radio" verbindet nicht, CarPlay un
   } finally { setClock(realNow); }
 });
 
-test('Oben lauter: Pegel am Ausgang steigt mit der Drehzahl, beim Abgleich nicht', () => {
+test('Hinter dem Begrenzer wird nichts mehr angehoben (sonst übersteuert es oben)', () => {
   const e = new E.Engine({ log() {}, onStatus() {} });
   e.synth.rpm = 1500; assert.strictEqual(e._lift(), 0);
-  e.synth.rpm = e.synth.profile.maxRpm; assert.strictEqual(e._lift(), 2.5);
+  e.synth.rpm = e.synth.profile.maxRpm; assert.strictEqual(e._lift(), 0);
   e.steady = true; assert.strictEqual(e._lift(), 0); e.stop();
 });
 
@@ -1653,7 +1655,7 @@ test('Repository: kein BMW-SDK, IDs und Manifeste stimmen, jedes gelesene Signal
   const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
   assert.strictEqual(app.id, 'tomwrks_sound'); assert.strictEqual(tool.id, 'tomwrks-audiod');
   assert.strictEqual(app.title, 'TomWrks Sound'); assert.strictEqual(app.loggingId, 'TWSD');
-  assert.strictEqual(app.version, '1.2.0'); assert.strictEqual(tool.version, '1.2.0'); assert.deepStrictEqual(app.requires, { 'tomwrks-audiod': '1.2.0' });
+  assert.strictEqual(app.version, '1.3.0'); assert.strictEqual(tool.version, '1.3.0'); assert.deepStrictEqual(app.requires, { 'tomwrks-audiod': '1.3.0' });
   assert.deepStrictEqual(app.mguHmi, ['ID7']); assert.deepStrictEqual(tool.mguHmi, ['ID7']);
   assert.deepStrictEqual(repo.apps.mguHmi, ['ID7']);
   assert.deepStrictEqual(repo.tools.map((t) => [t.id, t.path, t.mguHmi]), [['tomwrks-audiod', 'tools/tomwrks-audiod', ['ID7']]]);
@@ -1753,8 +1755,9 @@ test('Turbo: Pfeifton steigt mit Ladedruck, fehlt ohne Turbo-Profil und bei 0 %,
   assert.ok(on.r.peak <= 1 && on.r.out.every((v) => v === v));
   assert.ok(Math.abs(hi({}, 'turbo4').e - hi({ turboPct: 0 }, 'turbo4').e) < 1e-12, 'Power Four ohne Turbo: Einstellung ohne Wirkung');
   // Lader braucht Zeit: kurz nach Gasgeben noch kaum Pfeifen, später voll
-  const early = runFx('b58x', 3, steady, { backfirePct: 0 }), earlyE = tonePeak(early.out, 0.25, 0.45, fw * 0.99, fw * 1.01);
-  assert.ok(earlyE < on.e * 0.5, 'Lader-Trägheit: früh ' + earlyE.toExponential(1) + ' vs spät ' + on.e.toExponential(1));
+  let w1 = 0, w2 = 0;
+  runFx('b58x', 3, steady, { backfirePct: 0 }, (s, t) => { if (t < 0.35) w1 = Math.max(w1, s.wAmp); if (t > 2.5) w2 = s.wAmp; });
+  assert.ok(w2 > 0.01 && w1 < w2 * 0.5, 'Lader-Trägheit: früh ' + w1.toFixed(4) + ' vs spät ' + w2.toFixed(4));
   // Gas weg: Ablassen (bovLev > 0) und abfallender Ladedruck
   let bov = 0, wAfter = 0;
   runFx('b58x', 6, (t) => t < 3 ? { rpm: 4200, load: 1, speed: 100 } : { rpm: 3800, load: 0, overrun: true, speed: 100 }, { backfirePct: 0 },
@@ -1870,6 +1873,42 @@ test('Custom einstellen: Regler passen auf die Seite, stehen in app.json und üb
   }
   const t = UI.hits(Profiles.list, false).filter((x) => x.act === 'toggle').map((x) => x.arg);
   assert.deepStrictEqual(t, ['turboOn', 'popsOn', 'dsgOn']);
+});
+
+// ---- Version 3 -------------------------------------------------------------------------------------------------------
+test('Kein Übersteuern: Spitzen liegen deutlich über dem Effektivwert (kein Rechteck), auch laut und bei Vollgas', () => {
+  for (const id of Profiles.ids.filter((i) => Profiles.get(i).kind !== 'electric')) {
+    for (const cfg of [{ volume: 0.8, loudDb: 4, protect: 1 }, { volume: 1, loudDb: 9, protect: 0 }, { volume: 1, loudDb: 18, protect: 0, bassDb: 14, subDb: 8 }]) {
+      const r = runFx(id, 4, (t) => ({ rpm: 1500 + 800 * t, load: 1, speed: 80 }), cfg), x = r.out.subarray(24000);
+      let flat = 0, e = 0, pk = 0;
+      for (let i = 1; i < x.length; i++) { pk = Math.max(pk, Math.abs(x[i])); e += x[i] * x[i]; if (Math.abs(x[i]) > 0.9 && x[i] === x[i - 1]) flat++; }
+      assert.ok(flat === 0 && pk <= 0.951, id + ': abgeschnitten ' + flat + ', Spitze ' + pk.toFixed(3));
+      if (cfg.loudDb <= 4) assert.ok(20 * Math.log10(pk / Math.sqrt(e / x.length)) > 5, id + ': Scheitelfaktor ' + (20 * Math.log10(pk / Math.sqrt(e / x.length))).toFixed(1) + ' dB');
+    }
+  }
+});
+
+test('Ordnungen wie bei echten Motoren: V12 singt auf 6/12, V10 auf 5/10, Cross-Plane-V8 blubbert (1,5/2,5), Profile klingen verschieden', () => {
+  const orders = (id, rpm) => { const r = runFx(id, 3, () => ({ rpm, load: 1, speed: 80 }), { volume: 0.5, turboPct: 0, backfirePct: 0 }), f0 = r.s.rpm / 60, out = {};
+    for (let o = 0.5; o <= 18; o += 0.5) { let best = 0; for (let d = -0.06; d <= 0.06; d += 0.03) { const w = 2 * Math.PI * f0 * (o + d) / 24000; let re = 0, im = 0; for (let i = 24000; i < r.out.length; i++) { const h = 0.5 - 0.5 * Math.cos(2 * Math.PI * (i - 24000) / (r.out.length - 24000)); re += h * r.out[i] * Math.cos(w * i); im += h * r.out[i] * Math.sin(w * i); } best = Math.max(best, re * re + im * im); } out[o] = 10 * Math.log10(best); }
+    return out; };
+  const max = (o, list) => Math.max.apply(null, list.map((k) => o[k]));
+  for (const rpm of [2400, 4000]) {
+    const a = orders('v12', rpm), b = orders('v10', rpm), c = orders('v8', rpm), d = orders('b58', rpm);
+    assert.ok(max(a, [6, 12]) > max(a, [1.5, 2.5, 3, 4.5, 5]) + 10, 'V12 ' + JSON.stringify(a));
+    assert.ok(max(b, [5, 10]) > max(b, [2, 3, 4, 6, 7]) + 10, 'V10');
+    assert.ok(max(c, [1.5, 2.5]) > max(c, [4, 8]) - 10, 'V8 blubbert');
+    assert.ok(max(d, [3, 6]) > max(d, [1, 2, 4, 5]) + 8, 'B58');
+  }
+});
+
+test('Begrenzer: hält die Decke genau ein, auch bei Sprüngen, und lässt Leises unverändert', () => {
+  const s = new Synth(24000), lim = s.lim, inp = [], out = [];
+  for (let i = 0; i < 48000; i++) { const v = i % 4800 < 2400 ? 0.2 * Math.sin(i * 0.05) : 3 * Math.sin(i * 0.31) * Math.sin(i * 0.004); inp.push(v); lim.run(v, v, 0.9); out.push(lim.outL); }
+  assert.ok(Math.max(...out.map(Math.abs)) <= 0.9001, 'Decke: ' + Math.max(...out.map(Math.abs)));
+  lim.reset(); let d = 0;
+  for (let i = 0; i < 2400; i++) { lim.run(inp[i], inp[i], 0.9); if (i >= lim.n) d = Math.max(d, Math.abs(lim.outL - inp[i - lim.n + 1])); }
+  assert.ok(d < 1e-6, 'leise unverändert: ' + d);
 });
 
 test('DSG: Geräusch beim Hochschalten, auch ohne Schalteffekt; abgeschaltet nichts', () => {

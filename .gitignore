@@ -30,3 +30,5 @@ __pycache__/
 
 # Hörproben von kit/tools/tomwrks_calibrate.js --wav docs/sounds (lokal, nicht ins Repo)
 docs/sounds/
+# PC-Simulator: Einstellungen und Laufzeitdateien
+sim/.data/
