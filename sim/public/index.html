@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TomWrks Sound – Simulator</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="alert" role="alert" hidden></div>
+<main>
+  <section id="idrive" aria-label="Bildschirm im Auto">
+    <header><b id="title">TomWrks Sound</b><button id="tab" class="flat">Sound</button><span id="peek" hidden></span></header>
+    <canvas id="screen" width="1576" height="482"></canvas>
+    <nav id="bar"></nav>
+  </section>
+
+  <div class="cols">
+    <section class="panel">
+      <h2>Fahren</h2>
+      <div class="dash">
+        <div><strong id="rpm">0</strong><span>U/min</span></div>
+        <div><strong id="gear">–</strong><span>Gang</span></div>
+        <div><strong id="speed">0</strong><span>km/h</span></div>
+        <div><strong id="torque">0</strong><span>Nm</span></div>
+      </div>
+      <label class="row"><span>Gas</span><input id="gas" type="range" min="0" max="100" value="0"><output id="gasOut">0 %</output></label>
+      <label class="row"><span>Bremse</span><input id="brake" type="range" min="0" max="100" value="0"><output id="brakeOut">0 %</output></label>
+      <div class="row"><span>Motor</span><button id="engine">Motor aus</button></div>
+      <div class="row"><span>Wählhebel</span><div class="seg" id="stage"><button data-v="P">P</button><button data-v="N">N</button><button data-v="D">D</button></div></div>
+      <div class="row"><span>Getriebe</span><button id="down">Gang −</button><button id="up">Gang +</button><button id="auto">Automatik</button></div>
+      <div class="row"><span>Fahrmodus</span><div class="seg" id="mode"><button data-v="ECO">Eco</button><button data-v="COMFORT">Comfort</button><button data-v="SPORT">Sport</button><button data-v="SPORT_PLUS">Sport+</button></div></div>
+      <div class="row"><span>Fahrprogramm</span><div class="seg" id="prog"><button data-v="full">Vollgas und Schub</button><button data-v="city">Stadt</button><button data-v="revs">Gasstöße</button></div></div>
+      <p class="hint">Tasten: <kbd>W</kbd> Vollgas, <kbd>1</kbd> bis <kbd>9</kbd> Teilgas 10–90 %, <kbd>S</kbd> Bremse, <kbd>Q</kbd> und <kbd>E</kbd> Gang runter und hoch. Gamepad: RT und LT für Gas und Bremse, LB und RB für den Gang.</p>
+      <h3><label><input type="checkbox" id="benchOn"> Prüfstand (Drehzahl und Last direkt)</label></h3>
+      <label class="row"><span>Drehzahl</span><input id="bRpm" type="range" min="0" max="7500" step="10" value="2000"><output id="bRpmOut">2000</output></label>
+      <label class="row"><span>Last</span><input id="bLoad" type="range" min="0" max="100" value="50"><output id="bLoadOut">50 %</output></label>
+    </section>
+
+    <section class="panel">
+      <h2>Auto und Ton</h2>
+      <label class="row"><span>Auto-Lautstärke</span><input id="knob" type="range" min="0" max="50" value="25"><output id="knobOut">25</output></label>
+      <div class="row"><span>Musikquelle</span><div class="seg" id="music"><button data-v="none">Keine</button><button data-v="radio">Radio</button><button data-v="carplay">CarPlay</button></div></div>
+      <label class="row"><span>Musikdatei</span><input id="file" type="file" accept="audio/*"></label>
+      <div class="row"><span>Telefonat</span><button id="phone">aus</button></div>
+      <label class="row"><span>Datenrate</span><select id="rate"><option value="20">alle 20 ms</option><option value="50">alle 50 ms</option><option value="100">alle 100 ms</option><option value="200">alle 200 ms</option></select></label>
+      <canvas id="spec" width="560" height="150" aria-label="Frequenzspektrum"></canvas>
+      <div class="meter"><i id="lvl"></i></div>
+      <p class="hint" id="audioInfo">Ton noch nicht gestartet</p>
+      <div class="row"><button id="rec">Aufnehmen (WAV)</button><button id="clip" title="Zähler zurücksetzen">Übersteuerung: 0</button></div>
+      <h3>Protokoll</h3>
+      <div id="log"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Einstellungen <button id="reset" class="flat">Zurücksetzen</button></h2>
+      <div id="settings"></div>
+    </section>
+  </div>
+</main>
+<div id="start"><button>Ton starten</button><p>PC-Lautstärke zuerst leise stellen.</p></div>
+<script src="sim.js"></script>
+</body>
+</html>

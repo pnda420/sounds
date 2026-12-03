@@ -1,0 +1,47 @@
+:root { --bg: #0b0e13; --panel: #131922; --edge: #253142; --text: #eef2f6; --dim: #95a2b4; --acc: #1c69d4; --warn: #ffb020; --crit: #e8332f; --ok: #3fbf7f; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 1640px; margin: 0 auto; padding: 16px; }
+#idrive { background: #06090e; border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
+#idrive header { display: flex; gap: 20px; align-items: center; padding: 8px 20px; min-height: 50px; }
+#idrive header b { font-weight: 400; font-size: 20px; }
+#peek { margin-left: auto; color: var(--dim); }
+#screen { display: block; width: 100%; touch-action: none; cursor: pointer; }
+#bar { display: flex; border-top: 1px solid var(--edge); }
+#bar button { flex: 1; border: 0; border-radius: 0; background: none; padding: 12px 8px; }
+#bar button:hover { background: #131922; }
+.cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 16px; align-items: start; }
+@media (max-width: 1100px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; padding: 16px; }
+h2 { margin: 0 0 12px; font-size: 18px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+h3 { margin: 18px 0 8px; font-size: 15px; font-weight: 600; }
+button, select { font: inherit; color: var(--text); background: #1b2430; border: 1px solid var(--edge); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+button:hover, select:hover { border-color: #46586f; }
+:focus-visible { outline: 2px solid #5fa3ff; outline-offset: 1px; }
+button.on { background: var(--acc); border-color: var(--acc); }
+button.flat { background: none; font-size: 14px; }
+.row { display: flex; align-items: center; gap: 8px; min-height: 40px; flex-wrap: wrap; }
+.row > span:first-child { width: 112px; color: var(--dim); }
+.row input[type=range] { flex: 1; min-width: 80px; accent-color: var(--acc); }
+.row input[type=file] { flex: 1; min-width: 0; }
+.row output { width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+.seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.dash { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
+.dash strong { display: block; font-size: 28px; font-weight: 300; font-variant-numeric: tabular-nums; }
+.dash span, .hint { color: var(--dim); font-size: 13px; }
+.hint { margin: 8px 0; }
+kbd { background: #1b2430; border: 1px solid var(--edge); border-radius: 4px; padding: 0 5px; font: inherit; }
+#spec { width: 100%; background: #06090e; border-radius: 6px; display: block; margin-top: 10px; }
+.meter { height: 8px; background: #06090e; border-radius: 4px; overflow: hidden; margin-top: 6px; }
+.meter i { display: block; height: 100%; width: 0; background: var(--ok); }
+#log { height: 190px; overflow: auto; font: 12px/1.5 Consolas, monospace; background: #06090e; border-radius: 6px; padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--dim); }
+#log .warn { color: var(--warn); }
+#log .error { color: #ff7b76; }
+#settings label { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 38px; }
+#settings select { max-width: 52%; }
+#settings input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--acc); flex: none; }
+#settings summary { cursor: pointer; padding: 8px 0; font-weight: 600; }
+#alert { position: sticky; top: 0; z-index: 4; background: #4a1513; border-bottom: 1px solid var(--crit); padding: 10px 16px; white-space: pre-wrap; max-height: 40vh; overflow: auto; font-size: 14px; }
+#start { position: fixed; inset: 0; background: rgba(6, 9, 14, .82); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 3; }
+#start button { font-size: 22px; padding: 16px 36px; background: var(--acc); border-color: var(--acc); }

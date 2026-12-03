@@ -176,6 +176,13 @@ node kit/tools/tomwrks_orders.js b58 --rpm 1500,3000,5000 --load 0.05,1   # Moto
 python3 kit/tools/tomwrks_bank.py <aufnahmen> <ziel> --profile b58         # Aufnahme-Bank bauen
 ```
 
+### Am PC testen
+
+Unter Windows `Simulator.cmd` doppelklicken (braucht nur Node.js) oder `node sim/server.js` starten. Der Browser zeigt den
+Bildschirm der App und spielt den Ton; gefahren wird mit Tastatur, Gamepad, Prüfstand oder Fahrprogramm. Es läuft der echte Code
+von App und Dienst; nachgebildet sind Auto, Audiomanager und Soundkarte (`alsa_play.py` läuft nicht). Speichern in
+`apps/tomwrks_sound` oder `tools/tomwrks-audiod` startet den betroffenen Teil neu.
+
 `profiles.js` muss in App und Dienst identisch sein (`cmp tools/tomwrks-audiod/profiles.js apps/tomwrks_sound/profiles.js`);
 die Tests prüfen das. **Das BMW-SDK (`oap-sdk/`) gehört nicht ins Repository** (steht in der `.gitignore`): Das Head Unit holt es sich selbst
 aus einer BMW-App. Der Code der App ist Node-8-kompatibel (kein `?.`, kein `??`, keine Klassenfelder).

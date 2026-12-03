@@ -276,6 +276,10 @@ node kit/tools/test_runtime.js          # Kit: Bildschirm, Controller (Griff nur
 node kit/tools/tomwrks_orders.js b58 v8 --rpm 1500,3000,5000 --load 0.05,1   # Ordnungen, Pegel, Crest, Bänder, CPU
 ```
 
+Zum Hören und Bedienen am PC: `node sim/server.js` (unter Windows `Simulator.cmd`). Der Browser zeigt die Seite der App
+und spielt den Ton; App und Dienst laufen mit ihrem echten Code, nachgebildet sind Auto, Audiomanager und Soundkarte. Der
+iDrive-Controller wird dort nicht nachgebildet (Bedienung per Maus/Touch).
+
 Was die Tests neu prüfen:
 - **Begrenzer:** alle Brutal-Profile mit Bass +14 dB, Extrem und +15 dB Korrektur, die Spitze bleibt ≤ 0,985, die
   Notbremse greift nie.
