@@ -233,11 +233,23 @@ class Display {
         this.grabbing = !!on;
         this._grab();
     }
-    /** held: the app asked (grab), or the kit runs the screen (own) and the HMI has the controller gate */
+    /**
+     * held: the app asked (grab), or the kit runs the screen (own) and the HMI has the controller gate – and only
+     * while the screen is up and not covered (_shown): with the app closed or a popup over it the controller is the
+     * HMI's at once (the renderer lets go within 0.7 s too). Apps can leave the controller to the HMI: kitFocus(false).
+     */
     _grab() {
         if (!this.gpu) return;
         const gate = !this.gpu.native || !this.gpu.info || this.gpu.info.controller;
-        this.gpu.grab(this.grabbing || (this.own() && gate && !process.env.MGU_NO_GRAB));
+        const kit = this.own() && gate && !process.env.MGU_NO_GRAB && !this.noKnob;
+        const on = (this.grabbing || kit) && this._shown();
+        if (!on) this.adjusting = null;
+        this.gpu.grab(on);
+    }
+    /** false: the kit leaves the controller to the HMI where it runs the screen (pages are then touch-only) */
+    kitFocus(on) {
+        this.noKnob = on === false;
+        this._grab();
     }
 
     /** The kit runs the screen: mgu-render/1 with touch, full-screen layout. */
@@ -373,6 +385,17 @@ class Display {
             if (tilt === 'W') this._sheetResult(() => this.sheet.back());
             return;
         }
+        // a page target that adjusts (cv.target(..., turn)): pressed, the knob changes its value (turn(d)) instead of
+        // moving on; pressing again or pushing the controller any way ends that
+        if (this.adjusting) {
+            const at = (this.pageTargets || []).find((q) => 'tgt:' + q.key === this.adjusting);
+            if (!at || typeof at.turn !== 'function' || this.focusKey !== this.adjusting) this.adjusting = null;
+            else {
+                if (press || tilt) { this.adjusting = null; this._repaint(); return; }
+                if (d) { try { Promise.resolve(at.turn(d)).catch((e) => this.log.error('target', e)); } catch (e) { this.log.error('target', e); } this._repaint(); }
+                return;
+            }
+        }
         // pushed up / down / left / right: the nearest place that way; left with nothing there goes back (leaves the app)
         if (tilt) {
             const to = this._toward(tilt, here);
@@ -393,6 +416,7 @@ class Display {
         if (press && i >= 0) {
             const p = ring[i];
             if (p.tab != null) this._openTab(p.tab);
+            else if (p.tgt && typeof p.tgt.turn === 'function') { this.adjusting = p.k; this._repaint(); }
             else if (p.tgt) { try { Promise.resolve(p.tgt.run()).catch((e) => this.log.error('target', e)); } catch (e) { this.log.error('target', e); } this.pressed = p.k; this.pressedT = Date.now(); this._repaint(); }
             else if (p.bar) this._click(p.bar);
         }
@@ -665,6 +689,7 @@ class Display {
     _syncVisible() {
         if (!this.gpu) return;
         const on = this._shown();
+        this._grab();
         if (!on && this.showTimer) { clearTimeout(this.showTimer); this.showTimer = null; }
         if (on && !this.gpu.visible) {
             // the HMI zooms / slides its page in when the screen opens: the picture shows once the page
@@ -879,7 +904,12 @@ class Display {
         const sb = this.focusKey === 'scroll' && !this.sheet && this.pageScroll;
         if (sb === true) c.strokeRoundRect(hx + 6, FULL.headH + 6, W - hx - 12, H - this.barH() - FULL.headH - 12, 14, 3, G.withAlpha(t.sel || t.accent, 0.8));
         else if (sb && sb.bar) c.roundRect((sb.bar.x - 2) * k + pl.ox, sb.bar.y * k + pl.oy, (sb.bar.w + 4) * k, sb.bar.h * k, (sb.bar.w / 2 + 2) * k, t.sel || t.accent);
-        if (pt) c.strokeRoundRect(pt.x * k + pl.ox - 5, pt.y * k + pl.oy - 5, pt.w * k + 10, pt.h * k + 10, (pt.r != null ? pt.r : pt.h / 2) * k + 5, 3, t.sel || t.accent);
+        if (pt) {
+            // adjusting (the knob changes the value): filled and a thicker frame, so it is clear the knob no longer moves on
+            const adj = this.adjusting === this.focusKey, rr = (pt.r != null ? pt.r : pt.h / 2) * k + 5;
+            if (adj) c.roundRect(pt.x * k + pl.ox - 5, pt.y * k + pl.oy - 5, pt.w * k + 10, pt.h * k + 10, rr, G.withAlpha(t.sel || t.accent, 0.22));
+            c.strokeRoundRect(pt.x * k + pl.ox - 5, pt.y * k + pl.oy - 5, pt.w * k + 10, pt.h * k + 10, rr, adj ? 6 : 3, t.sel || t.accent);
+        }
         // the strip's bottom edge continues under the see-through part
         c.fillRect(sx, 0, W - sx, FULL.headH, HMI.headBg);
         c.fillRect(sx, FULL.headH - 2, W - sx, 2, G.withAlpha('#ffffff', 0.22));

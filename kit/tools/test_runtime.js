@@ -446,6 +446,60 @@ test('signals: watch() set-ups still go while method calls keep the urgent lane 
     assert(calls < 40, 'the watch done within ' + calls + ' calls');
 });
 
+test('controller: held only while the page is shown, kitFocus(false) leaves it to the HMI', async () => {
+    const t = await setup();
+    try {
+        page(t.d, 10);
+        assert(await waitFor(() => t.d.gpu.grabbing, 1000), 'held while shown');
+        t.ui.setVisible(false);
+        assert(await waitFor(() => !t.d.gpu.grabbing, 1000), 'let go when the page closes (or a popup covers it)');
+        t.ui.setVisible(true);
+        assert(await waitFor(() => t.d.gpu.grabbing, 1000), 'held again when shown');
+        t.d.kitFocus(false);
+        assert(!t.d.gpu.grabbing, 'kitFocus(false): the HMI has it');
+        t.d.kitFocus(true);
+        assert(t.d.gpu.grabbing, 'kitFocus(true): the kit again');
+    } finally { t.end(); }
+});
+
+test('controller: a target with turn() is adjusted with the knob after a press, press or push ends it', async () => {
+    const t = await setup(), c = t.c;
+    try {
+        const runs = [], turns = [];
+        const draw = () => { const r = t.d.canvas(1600, 520); r.fillRect(0, 0, 10, 10, '#ff0000');
+            r.target(100, 100, 200, 80, () => runs.push('a'), 'a');
+            r.target(400, 100, 200, 80, () => runs.push('vol'), 'vol', 20, (d) => turns.push(d));
+            r.target(700, 100, 200, 80, () => runs.push('c'), 'c');
+            t.d.present('MAIN', r, () => Promise.resolve()); };
+        draw();
+        await sleep(50);
+        let k = 0;
+        const turn = async (d) => { c.send(X_CCU, ccu(k & 0xffff, 0, 0)); k += d; c.send(X_CCU, ccu(k & 0xffff, 0, 0)); await sleep(30); };
+        const press = async () => { c.send(X_CCU, ccu(k & 0xffff, 0, 0)); c.send(X_CCU, ccu(k & 0xffff, 1, 0)); c.send(X_CCU, ccu(k & 0xffff, 0, 0)); await sleep(30); };
+        // the knob along the ring until it is on 'vol'
+        for (let i = 0; i < 8 && t.d.focusKey !== 'tgt:vol'; i++) await turn(1);
+        assert.strictEqual(t.d.focusKey, 'tgt:vol');
+        await press();
+        assert.strictEqual(t.d.adjusting, 'tgt:vol', 'pressed: adjusting');
+        assert.deepStrictEqual(runs, [], 'not run');
+        await turn(1); await turn(1); await turn(-1);
+        assert.deepStrictEqual(turns, [1, 1, -1], 'the knob adjusts');
+        assert.strictEqual(t.d.focusKey, 'tgt:vol', 'the focus stays');
+        await press();
+        assert.strictEqual(t.d.adjusting, null, 'pressed again: done');
+        await turn(1);
+        assert.strictEqual(t.d.focusKey, 'tgt:c', 'the knob moves on again');
+        assert.deepStrictEqual(turns, [1, 1, -1]);
+        // push ends adjusting too (and does not move)
+        await turn(-1); await press(); assert.strictEqual(t.d.adjusting, 'tgt:vol');
+        c.send(X_CCU, ccu(k & 0xffff, 0, 0)); c.send(X_CCU, ccu(k & 0xffff, 0, 4)); c.send(X_CCU, ccu(k & 0xffff, 0, 15)); await sleep(30);
+        assert.strictEqual(t.d.adjusting, null); assert.strictEqual(t.d.focusKey, 'tgt:vol');
+        // a plain target still runs on press
+        await turn(-1); await press();
+        assert.deepStrictEqual(runs, ['a']);
+    } finally { t.end(); }
+});
+
 (async () => {
     await new Promise((r) => server.listen(process.env.MGU_RENDERD_SOCKET, r));
     let failed = 0;

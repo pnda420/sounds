@@ -113,7 +113,8 @@ class Recorder {
      * key names it from frame to frame (the controller stays on it). Drawn by the caller; where the kit
      * runs the screen (display.js) it rings the one the controller is on.
      */
-    target(x, y, w, h, run, key, r) { this.targets.push({ x, y, w, h, run, key: String(key), r }); return this; }
+    /** a place the controller and touch can reach; turn(d): pressed with the controller, the knob adjusts it (Display._ccu) */
+    target(x, y, w, h, run, key, r, turn) { this.targets.push({ x, y, w, h, run, key: String(key), r, turn }); return this; }
 
     /* ---------- canvas.js API ---------- */
     /** Draw pixel image `id` (see setImage) scaled into x, y, w, h (nearest pixel). */

@@ -1,7 +1,7 @@
 {
   "id": "tomwrks-audiod",
   "kind": "tool",
-  "version": "1.2.0",
+  "version": "1.4.0",
   "title": "TomWrks Sound Audio",
   "description": "Experimenteller Audio-Dienst für die App TomWrks Sound: erzeugt den Motor-Sound und gibt ihn über SmartX-Kanäle (Audiomanager-Weg der App) oder ALSA aus.",
   "mguHmi": ["ID7"],
@@ -13,6 +13,7 @@
     { "path": "tomwrks-audiod.sh", "mode": "0755" },
     { "path": "synth.js", "mode": "0644" },
     { "path": "profiles.js", "mode": "0644" },
+    { "path": "bank.js", "mode": "0644" },
     { "path": "alsa_play.py", "mode": "0755" }
   ],
   "units": [

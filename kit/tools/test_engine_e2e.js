@@ -19,7 +19,7 @@ const assert = require('assert');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-e2e-'));
-['engine.js', 'synth.js', 'profiles.js'].forEach((f) => fs.copyFileSync(path.join(ROOT, 'tools/tomwrks-audiod', f), path.join(dir, f)));
+['engine.js', 'synth.js', 'profiles.js', 'bank.js'].forEach((f) => fs.copyFileSync(path.join(ROOT, 'tools/tomwrks-audiod', f), path.join(dir, f)));
 const LOG = path.join(dir, 'player.log');
 fs.writeFileSync(path.join(dir, 'alsa_play.py'), `
 import os, sys, time

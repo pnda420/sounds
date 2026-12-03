@@ -25,11 +25,12 @@ jobs:
         with:
           python-version: '3.12'   # wie mgu-python auf dem Head Unit
       - name: Python-Dateien kompilieren (Tippfehler = kein Ton im Auto)
-        run: python3 -m py_compile tools/tomwrks-audiod/alsa_play.py kit/tools/build.py
+        run: python3 -m py_compile tools/tomwrks-audiod/alsa_play.py kit/tools/build.py kit/tools/tomwrks_bank.py
       - name: Sound-Profile in App und Tool gleich
         run: cmp tools/tomwrks-audiod/profiles.js apps/tomwrks_sound/profiles.js
       - run: node kit/tools/test_runtime.js
       - run: node kit/tools/test_tomwrks_route.js
+      - run: node kit/tools/test_tomwrks_bank.js
       - run: node kit/tools/test_autostart.js
       - run: node kit/tools/test_tomwrks_chaos.js
       - run: python3 kit/tools/test_alsa_play.py

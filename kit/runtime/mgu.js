@@ -653,7 +653,9 @@ async function runInner(impl) {
          */
         // onInput(fn): while grabbed, fn gets each controller event the HMI didn't (same fields
         // as FrontCCU.statusRotaryEncoderState, enums as numbers)
-        controller: { grab(on) { display.grab(on); }, onInput(fn) { display.onCcu = fn; } },
+        // kitFocus(false): where the kit runs the screen, leave the controller to the HMI (page touch-only); true (the
+        // default): the knob goes through the page's targets while the page is up, never while it is closed or covered
+        controller: { grab(on) { display.grab(on); }, onInput(fn) { display.onCcu = fn; }, kitFocus(on) { display.kitFocus(on); } },
         /**
          * onTab(fn): fn(i) when page tab i is tapped on the touchscreen (renderer with touch
          * routing), or pressed with the controller after turning onto it. Where the kit runs the

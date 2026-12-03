@@ -35,7 +35,10 @@
   };
   // Im Auto (Kit führt den Bildschirm) sind die oberen 38 px der Seite unter dem Kopf des Kits verborgen: alles
   // beginnt darunter (y >= 46) und endet über y = 516.
-  var TX = 230, TY = 284, TR = 160;  // Drehzahlmesser: Mitte und Radius
+  var TX = 240, TY = 206, TR = 116;  // Drehzahlmesser: Mitte und Radius (kleiner seit 1.4.0: darunter der Ein/Aus-Knopf)
+  // Ein/Aus: großer Knopf links unter dem Drehzahlmesser (Pille), gut während der Fahrt zu treffen; auch per Controller
+  var PWR = { x: 28, y: 346, w: 424, h: 84, r: 42 };
+  var STATUS_Y = 464;                // Statuszeile (zwei Zeilen) darunter
   var A0 = Math.PI * 0.75, A1 = Math.PI * 2.25; // 135° .. 405° (270°-Skala wie im Kombiinstrument)
 
   function pct(x) { return Math.round(x * 100) + ' %'; }
@@ -68,9 +71,10 @@
     var gap = 12, w = (X1 - X0 - 2 * gap) / 3, h = (BOTTOM - CHIP_Y - 4 * RGAP) / 5;
     return { x: X0 + (i % 3) * (w + gap), y: CHIP_Y + Math.floor(i / 3) * (h + RGAP), w: w, h: h, r: 8 };
   }
+  function powerHit() { return { key: 'power', act: 'mute', arg: null, x: PWR.x, y: PWR.y, w: PWR.w, h: PWR.h, r: PWR.r }; }
   function hitsEdit(wide) {
     setWide(!!wide);
-    var out = [], i, q, n = CUSTOM.length;
+    var out = [powerHit()], i, q, n = CUSTOM.length;
     for (i = 0; i < n; i++) {
       q = editRect(i);
       out.push({ key: 'e-' + i, act: 'edit', arg: { key: CUSTOM[i].key, d: -1 }, x: q.x, y: q.y, w: EB, h: q.h, r: 8 });
@@ -104,7 +108,7 @@
   /** Bedienbare Flächen: [{ key, act, arg, x, y, w, h, r }] – act: 'profile' | 'vol' */
   function hits(profiles, wide) {
     setWide(wide); setRows(profiles.length);
-    var out = [], i, c;
+    var out = [powerHit()], i, c;
     for (i = PAGE * PER; i < Math.min(profiles.length, (PAGE + 1) * PER); i++) {
       c = chipRect(i - PAGE * PER);
       out.push({ key: 'profile:' + profiles[i].id, act: 'profile', arg: profiles[i].id, x: c.x, y: c.y, w: c.w, h: c.h, r: c.r });
@@ -115,6 +119,9 @@
       out.push({ key: 'toggle:' + TOGGLES[i].key, act: 'toggle', arg: TOGGLES[i].key, x: c.x, y: c.y, w: c.w, h: c.h, r: c.r });
     }
     out.push({ key: 'vol+', act: 'vol', arg: 1, x: VX, y: CHIP_Y, w: VOLW, h: VB, r: 8 });
+    // der Regler selbst: per Controller drücken, dann regelt das Drehen die Lautstärke (turn), Drücken beendet das.
+    // Touch geht über volAt (Ziehen), darum hier keine Tipp-Aktion
+    out.push({ key: 'vol', act: 'volKnob', arg: null, x: VX, y: CHIP_Y + VB + 8, w: VOLW, h: BOTTOM - CHIP_Y - 2 * VB - 16, r: 8, turn: true });
     out.push({ key: 'vol-', act: 'vol', arg: -1, x: VX, y: BOTTOM - VB, w: VOLW, h: VB, r: 8 });
     return out;
   }
@@ -122,7 +129,7 @@
   var DIAG_LINES = 12;   // 126 + 11 * 27 = 423: über den Knöpfen (458)
   function hitsDiag(wide, details) {
     if (wide !== undefined) setWide(wide);
-    var out = [{ key: 'diag-mode', act: 'diagMode', arg: null, x: X0, y: 458, w: 220, h: 46, r: 6 }];
+    var out = [powerHit(), { key: 'diag-mode', act: 'diagMode', arg: null, x: X0, y: 458, w: 220, h: 46, r: 6 }];
     if (details) out.push({ key: 'diag-next', act: 'diagNext', arg: null, x: X1 - 408, y: 458, w: 190, h: 46, r: 6 });
     out.push({ key: 'diag-close', act: 'diagClose', arg: null, x: X1 - 206, y: 458, w: 206, h: 46, r: 6 });
     return out;
@@ -140,7 +147,7 @@
   }
   function hitAt(profiles, x, y, diag, wide, edit) {
     var h = diag ? hitsDiag(!!wide, !!diag.details) : edit ? hitsEdit(!!wide) : hits(profiles, !!wide);
-    for (var i = 0; i < h.length; i++) if (x >= h[i].x && x <= h[i].x + h[i].w && y >= h[i].y && y <= h[i].y + h[i].h) return h[i];
+    for (var i = 0; i < h.length; i++) if (!h[i].turn && x >= h[i].x && x <= h[i].x + h[i].w && y >= h[i].y && y <= h[i].y + h[i].h) return h[i];
     return null;
   }
 
@@ -199,10 +206,11 @@
       tx += tw + 8;
     }
     drawTacho(g, s);
+    drawPower(g, s);
     var a = s.audio || { ok: false, text: 'Audio-Dienst nicht verbunden' };
-    var ls = wrap2(a.text, 38);
-    g.rrect(28, 478 - 14, 12, 12, 6, a.ok ? C.ok : C.crit);
-    for (var j = 0; j < ls.length; j++) g.text(ls[j], 50, 478 + j * 27, 21, C.dim, 'left', 'light');
+    var ls = wrap2(a.text, 40);
+    g.rrect(28, STATUS_Y - 13, 12, 12, 6, a.ok ? C.ok : C.crit);
+    for (var j = 0; j < ls.length; j++) g.text(ls[j], 50, STATUS_Y + j * 26, 20, C.dim, 'left', 'light');
 
     if (s.diag) { drawDiag(g, s); return; }
     if (s.edit) { drawEdit(g, s); return; }
@@ -250,6 +258,28 @@
     g.rrect(cxv - 12, ky - 12, 24, 24, 12, s.enabled ? '#ffffff' : C.dim);
   }
 
+  /**
+   * Ein/Aus-Knopf. An: BMW-Blau gefüllt, weißes Symbol und "SOUND AN", grüne Lampe. Aus: dunkel mit rotem Rand, rote
+   * Lampe, "SOUND AUS". Unterzeile: was ein Tippen tut bzw. warum es gerade still ist (stumm im Stand).
+   * s.power: Einstellung "an" (s.enabled ist zusätzlich aus, solange "stumm im Stand" greift)
+   */
+  function drawPower(g, s) {
+    var on = s.power !== undefined ? !!s.power : !!s.enabled, q = PWR, cy = q.y + q.h / 2, ix = q.x + 50;
+    if (on) { g.rrect(q.x, q.y, q.w, q.h, q.r, C.accent); g.rect(q.x + q.r, q.y + 2, q.w - 2 * q.r, 2, C.hi); }
+    else { g.rrect(q.x, q.y, q.w, q.h, q.r, C.crit); g.rrect(q.x + 3, q.y + 3, q.w - 6, q.h - 6, q.r - 3, C.panel); }
+    // Symbol: offener Ring mit Strich (IEC 5009)
+    var col = on ? '#ffffff' : C.crit;
+    g.arc(ix, cy, 22, 4.5, -Math.PI / 2 + 0.75, Math.PI * 1.5 - 0.75, col);
+    g.line(ix, cy - 28, ix, cy - 4, 4.5, col);
+    g.text(on ? 'SOUND AN' : 'SOUND AUS', q.x + 96, cy + 2, 32, on ? '#ffffff' : C.text, 'left', true);
+    var sub = !on ? 'Tippen zum Einschalten' : s.enabled === false ? 'stumm im Stand' : 'Tippen zum Ausschalten';
+    g.text(sub, q.x + 96, cy + 27, 16, on ? '#d6e6ff' : C.dim, 'left', 'light');
+    // Zustandslampe rechts
+    var lx = q.x + q.w - 40;
+    g.rrect(lx - 13, cy - 13, 26, 26, 13, on ? '#0b2a52' : '#3a1214');
+    g.rrect(lx - 8, cy - 8, 16, 16, 8, on ? (s.enabled === false ? C.warn : C.ok) : C.crit);
+  }
+
   // Abgleich der Auto-Lautstärke: statt des Reglers die Korrektur bei der jetzigen Auto-Lautstärke
   function drawCal(g, k, cx, y) {
     g.text('Abgleich', cx, y + VB + 26, 18, C.warn, 'center', 'light');
@@ -278,9 +308,9 @@
     for (k = 0; k <= top; k += 500) {
       ang = A0 + span * (k / top); cs = Math.cos(ang); sn = Math.sin(ang);
       major = k % 1000 === 0; red = k >= redline;
-      var r0 = r - (major ? 24 : 15), r1 = r - 6;
+      var r0 = r - (major ? 20 : 12), r1 = r - 5;
       g.line(cx + cs * r0, cy + sn * r0, cx + cs * r1, cy + sn * r1, major ? 3 : 2, red ? C.crit : (major ? '#c9d1db' : C.tick));
-      if (major) g.text(String(k / 1000), cx + cs * (r - 46), cy + sn * (r - 46) + 8, 23, red ? C.crit : C.dim, 'center', 'light');
+      if (major) g.text(String(k / 1000), cx + cs * (r - 40), cy + sn * (r - 40) + 7, 19, red ? C.crit : C.dim, 'center', 'light');
     }
     // Bogen bis zur aktuellen Drehzahl (blau, im roten Bereich rot) und schmale Nadel
     if (frac > 0.003) {
@@ -293,9 +323,9 @@
     // in der Mitte der Gang (groß, neben der Nadel-Drehzahl) und darunter das Tempo; die Drehzahl zeigt die Nadel
     // (Schrift 'gear' des Kits: nur Ziffern und N, R, P, D, S, M, '-')
     var gear = s.gear ? String(s.gear) : '-';
-    g.text(gear, cx, cy + 12, 110, gear === '-' ? C.faint : (gear === 'N' || gear === 'P' ? C.warn : C.text), 'center', 'gear');
-    g.text(String(Math.round(s.speed || 0)), cx, cy + 62, 42, C.text, 'center', 'light');
-    g.text('km/h', cx, cy + 86, 18, C.dim, 'center', 'light');
+    g.text(gear, cx, cy + 10, 80, gear === '-' ? C.faint : (gear === 'N' || gear === 'P' ? C.warn : C.text), 'center', 'gear');
+    g.text(String(Math.round(s.speed || 0)), cx, cy + 50, 32, C.text, 'center', 'light');
+    g.text('km/h', cx, cy + 70, 15, C.dim, 'center', 'light');
   }
 
   var LIGHT = { ok: C.ok, wait: C.warn, bad: C.crit };
@@ -352,5 +382,5 @@
     return out;
   }
 
-  return { W: W, H: H, colors: C, draw: draw, CUSTOM: CUSTOM, page: function () { return PAGE; }, nextPage: nextPage, showPage: showPage, hits: hits, hitsEdit: hitsEdit, hitsDiag: hitsDiag, hitAt: hitAt, volAt: volAt, DIAG_LINES: DIAG_LINES, X1_NARROW: X1_NARROW, X1_WIDE: X1_WIDE };
+  return { W: W, H: H, colors: C, draw: draw, CUSTOM: CUSTOM, page: function () { return PAGE; }, nextPage: nextPage, showPage: showPage, hits: hits, hitsEdit: hitsEdit, hitsDiag: hitsDiag, hitAt: hitAt, volAt: volAt, PWR: PWR, DIAG_LINES: DIAG_LINES, X1_NARROW: X1_NARROW, X1_WIDE: X1_WIDE };
 });

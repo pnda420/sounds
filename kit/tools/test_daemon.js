@@ -17,7 +17,7 @@ const cp = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-daemon-'));
-['tomwrks-audiod.js', 'engine.js', 'synth.js', 'profiles.js'].forEach((f) => fs.copyFileSync(path.join(ROOT, 'tools/tomwrks-audiod', f), path.join(dir, f)));
+['tomwrks-audiod.js', 'engine.js', 'synth.js', 'profiles.js', 'bank.js'].forEach((f) => fs.copyFileSync(path.join(ROOT, 'tools/tomwrks-audiod', f), path.join(dir, f)));
 fs.writeFileSync(path.join(dir, 'alsa_play.py'), `
 import os, sys, time, json
 if sys.argv[1] == 'rings':

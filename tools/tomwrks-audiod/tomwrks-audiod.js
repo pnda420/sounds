@@ -28,7 +28,7 @@ const cp = require('child_process');
 const path = require('path');
 const E = require('./engine');
 
-const VERSION = '1.2.0';
+const VERSION = '1.4.0';
 const SOCKETS = process.env.TOMWRKS_AUDIOD_SOCKET
   ? [process.env.TOMWRKS_AUDIOD_SOCKET]
   : ['/run/tomwrks-audiod/audiod.sock', '/tmp/tomwrks-audiod.sock'];
@@ -80,6 +80,7 @@ function runDaemon() {
     if (m.op === 'params') engine.params(m);
     else if (m.op === 'config') { engine.configure(m.cfg); }
     else if (m.op === 'test') { log('Testsound'); engine.test(); }
+    else if (m.op === 'sweep') { log(m.stop ? 'Resonanz-Suche beendet' : 'Resonanz-Suche'); engine.sweep(!m.stop); }
     else if (m.op === 'hello') log('App verbunden: ' + m.id + ' ' + m.version);
     else if (m.op === 'diag') {
       if (diagBusy) return;

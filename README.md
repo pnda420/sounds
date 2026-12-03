@@ -19,6 +19,25 @@ TomWrks Sound erzeugt live einen Motorsound und spielt ihn über die Fahrzeuglau
 (Last), Geschwindigkeit, Fahrmodus und **Gang**. Gibst du Gas, wird der Sound voller; beim Gleiten bleibt er dezent, im
 Schub blubbert er leise aus.
 
+**Neu in 1.4.0** (Details, Grenzen und Testplan: [docs/TECHNIK.md](docs/TECHNIK.md)):
+
+- **Realistischerer Klang:** Zusätzlich zum Impulsmodell spielen die echten Motorordnungen mit, phasenstarr zur
+  Kurbelwelle. Beim B58 führt die 3. Ordnung, dazu kommen 6., 4,5. und 1,5. Ordnung. Die Rauigkeit schwillt mit
+  jeder Zündung an. Eine **Pegelkarte** (Drehzahl × Last × Schub) ersetzt den Kompressor: Leerlauf leise, Vollgas
+  deutlich lauter.
+- **Keine Verzerrung mehr:** Ein Lookahead-Begrenzer (−1 dBFS) regelt weich, statt abzuschneiden. Der
+  Boxenschutz wirkt jetzt wirklich bei der Zündfrequenz (LR4-Weiche). Die Korrektur des Lautstärkeknopfs nach oben
+  liegt vor dem Begrenzer.
+- **Klappern am Display:** Die **Resonanz-Suche** (Sinus 40–400 Hz) findet die Frequenz, bei der die Verkleidung
+  mitschwingt. Die Einstellung **Klapperfrequenz** nimmt dort gezielt Energie heraus.
+- **Großer Ein/Aus-Knopf** mit klarem Zustand (Farbe, Text, Lampe), per Touch und Controller.
+- **iDrive-Controller:** Drehen wandert über alle Bedienelemente, Drücken löst aus. Auf der Lautstärke schaltet
+  Drücken in den Einstellmodus, dann ändert Drehen die Lautstärke. Der Controller wird nur gehalten, solange die
+  Seite sichtbar ist; BACK und MENU bleiben beim Auto.
+- **Aufnahme-Bank (optional):** Eigene Aufnahmen (on/off je Drehzahl) lassen sich als nahtlose Schleifen
+  einmischen. Werkzeug: `kit/tools/tomwrks_bank.py`. Es werden keine Aufnahmen mitgeliefert (Lizenzen).
+- **Voreinstellungen für den 420i** (700/6500 U/min, 300 Nm). Experimenteller Tonweg „Active-Sound-Kanal“.
+
 Was gegenüber dem Original dazugekommen ist:
 
 - **Gang auf der App-Seite:** Der eingelegte Gang steht groß in der Mitte des Drehzahlmessers (R, N, P oder die Ziffer),
@@ -84,6 +103,8 @@ Teillast): [B58](docs/audio/tomwrks_b58_24k.wav) · [B58 Brutal](docs/audio/tomw
 
 ### Einstellungen
 
+- **Neu in 1.4.0:** iDrive-Controller bedient die Seite und Klapperfrequenz (Gruppe „Auto und Musik“), Resonanz-Suche
+  (Experten), Tonweg „Active-Sound-Kanal (experimentell)“
 - **Erste Seite:** Sound aktiv, Profil, Lautstärke, Maximale Lautstärke, Bass, Boxenschutz, Turbo-Sound, Pops and Bangs,
   Unterbrechung beim Hochschalten, Startsound, stumm im Stand, leiser bei Telefon/Ansagen
 - **Auto und Musik**, **Motor anpassen**, **Experten:** alles Übrige
@@ -98,6 +119,11 @@ Store-Apps haben keine Audio-Schnittstelle. Deshalb erzeugt das Tool **TomWrks S
 auf dem Head Unit) den Sound und schreibt ihn über ALSA in einen Audiokanal des BMW-Systems (SmartX). Die App liest die
 Fahrzeugdaten, schickt sie über einen Unix-Socket an den Dienst und bittet den GENIVI-Audiomanager, den Kanal mit den
 Lautsprechern zu verbinden – nur solange Ton gebraucht wird.
+
+Der Overlay-Weg ist mono und klingt hörbar über den Mitten-Lautsprecher im Armaturenbrett. Er bekommt darum
+automatisch einen strengeren Tiefton-Schutz. Der Weg über CarPlay- bzw. Android-Auto-Musik ist stereo; Knaller und
+Lader liegen dort leicht seitlich. Vorn und hinten getrennt ansteuern kann eine App auf dem MGU nicht: Das macht der
+Verstärker über AVB, und das bleibt unangetastet.
 
 Der Gang kommt aus `VehicleInformation.statusGearboxDrive`, ersatzweise aus `DataPowerTrain2.statusGearSelectionDrive`.
 Beide sind in der `app.json` als `_optional` eingetragen: Fehlen sie im Auto, läuft die App wie sonst, nur ohne
@@ -121,11 +147,11 @@ sonst spielen zwei Motorsounds über denselben Audiokanal – die andere in den 
 
 | Komponente | Version |
 |---|---|
-| TomWrks Sound (App) | 1.2.0 |
-| TomWrks Sound Audio (Tool) | 1.2.0 |
+| TomWrks Sound (App) | 1.4.0 |
+| TomWrks Sound Audio (Tool) | 1.4.0 |
 
-Nur für **iDrive 7** (`"mguHmi": ["ID7"]`). Neu und im Auto noch nicht bestätigt sind Gangsignal, Schalteffekt und das
-B58-Profil – das Grundgerüst (Tonweg, Dienst, Synthese) stammt unverändert aus Sound Drive.
+Nur für **iDrive 7** (`"mguHmi": ["ID7"]`). Neu und im Auto noch nicht bestätigt sind Gangsignal, Schalteffekt, das
+B58-Profil und alles aus 1.4.0 (Testplan in [docs/TECHNIK.md](docs/TECHNIK.md#9-testplan)) – Tonweg und Dienst stammen im Kern aus Sound Drive.
 
 ---
 
@@ -134,7 +160,8 @@ B58-Profil – das Grundgerüst (Tonweg, Dienst, Synthese) stammt unverändert a
 | Pfad | Inhalt |
 |---|---|
 | `apps/tomwrks_sound/` | App: `main.js`, `ui.js`, `car_route.js` (Tonweg), `audio_link.js` (zum Dienst), `vehicle_feed.js` (Fahrzeugdaten, Gang, Schaltererkennung), `diagnose.js` |
-| `tools/tomwrks-audiod/` | Audio-Dienst: Klang (`synth.js`, `profiles.js`), Takt (`engine.js`), Ausgabe und Mischen (`alsa_play.py`) |
+| `tools/tomwrks-audiod/` | Audio-Dienst: Klang (`synth.js`, `profiles.js`), Aufnahme-Bank (`bank.js`), Takt (`engine.js`), Ausgabe und Mischen (`alsa_play.py`) |
+| `docs/TECHNIK.md` | Technik 1.4.0: Tonwege und Grenzen des MGU, Klappern, Bedienung, Testplan PC/Auto, Änderungsprotokoll |
 | `kit/runtime/` | Laufzeit des Kits (Bildschirm, Signale, Einstellungen), wird in jede App gepackt |
 | `kit/tools/` | `build.py` (baut die App auf dem Head Unit), Tests und Klang-Werkzeuge |
 | `mgu-repo.json` | was der MGU Store aus diesem Repository anbietet (Layout „Repo tree“) |
@@ -145,6 +172,8 @@ Alles läuft mit Node (auf dem Head Unit 8.16) und Python 3.12, ohne Auto:
 node kit/tools/test_quick.js          # kurz, unter 15 s
 node kit/tools/test_quick.js --full   # alles samt Dauertests (einige Minuten)
 node kit/tools/tomwrks_calibrate.js b58 --wav docs/audio --rate 24000   # Hörprobe schreiben
+node kit/tools/tomwrks_orders.js b58 --rpm 1500,3000,5000 --load 0.05,1   # Motorordnungen, Pegel, Crest
+python3 kit/tools/tomwrks_bank.py <aufnahmen> <ziel> --profile b58         # Aufnahme-Bank bauen
 ```
 
 `profiles.js` muss in App und Dienst identisch sein (`cmp tools/tomwrks-audiod/profiles.js apps/tomwrks_sound/profiles.js`);

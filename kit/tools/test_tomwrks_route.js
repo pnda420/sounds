@@ -97,6 +97,102 @@ test('Ablehnung und fehlendes SOME/IP werden als Fehler angezeigt, ohne zu werfe
   assert.strictEqual(r3.state, 'Fehler');
 });
 
+test('Experimenteller Active-Sound-Kanal: Quelle nach Namen, fehlt sie, nur Fehler (keine anderen Versuche)', async () => {
+  const a = fakeAm();      // Liste ohne ActiveSoundMedia
+  const r = new CarRoute(a.signals, quiet, null);
+  r.want('media', true); await r._step();
+  assert.strictEqual(r.state, 'Fehler');
+  assert.ok(/ActiveSoundMedia gibt es in diesem Auto nicht/.test(r.short()), r.short());
+  assert.ok(!a.am.calls.some((c) => /^connect /.test(c)), 'kein connect ohne Quelle');
+  const b = fakeAm({ sources: [{ sourceID: 1048, name: 'OAPGenericOverlay' }, { sourceID: 1051, name: 'ActiveSoundMedia' }] });
+  const r2 = new CarRoute(b.signals, quiet, null);
+  r2.want('media', true); await r2._step();
+  assert.strictEqual(r2.state, 'verbunden');
+  assert.deepStrictEqual(b.am.conns.map((c) => [c.sourceID, c.sinkID]), [[1051, 1024]]);
+  assert.strictEqual(CarRoute.route('media').device, 'smartx:ActiveSoundMedia_CF_48_STEREO');
+  assert.ok(r2.needsAm());
+  r2.want('media', false); await r2._step();
+  assert.strictEqual(b.am.conns.length, 0);
+});
+
+test('Dienst: Resonanz-Suche (Sinus 40 -> 400 Hz, -18 dBFS), Anheben in der Synthese statt im Player', () => {
+  const e = new E.Engine({ log() {}, onStatus() {} });
+  const levels = [], out = [];
+  e.out = { child: {}, blocked: false, fmt: { rate: 24000, ch: 1 }, step: E.Output.prototype.step, opts: { device: 'x' }, played: null,
+    write(b) { out.push(Buffer.from(b)); return true; }, level(d) { levels.push(d); }, start() { return true; }, stop() {} };
+  e.configure({ outDb: 6, enabled: true });
+  e.sweep(true); e.t0 = E.clock.now(); e.written = 0;
+  const t0 = Date.now(); while (Date.now() - t0 < 250) e._tick();
+  assert.ok(levels.every((d) => d <= 0), 'Player hebt nie an: ' + levels.join());
+  assert.strictEqual(e.synth.cfg.preDb, 6, 'Anheben vor dem Begrenzer der Synthese');
+  const st = e.status();
+  assert.ok(st.sweepHz >= 40 && st.sweepHz < 60, 'Frequenz am Anfang ' + st.sweepHz);
+  assert.strictEqual(st.outCh, 1);
+  const all = Buffer.concat(out), x = new Int16Array(all.buffer, all.byteOffset, all.length / 2);
+  let pk = 0; for (const v of x) pk = Math.max(pk, Math.abs(v));
+  assert.ok(Math.abs(20 * Math.log10(pk / 32767) + 18) < 0.5, 'Pegel ' + (20 * Math.log10(pk / 32767)).toFixed(1) + ' dBFS');
+  e.sweep(false); assert.strictEqual(e.status().sweepHz, 0);
+  e.configure({ outDb: -10 }); e._tick();
+  assert.strictEqual(levels[levels.length - 1], -10, 'Absenken macht der Player');
+  e.stop();
+});
+
+test('Dienst: Mono-Kanal -> Mittenschutz, Stereo-Kanal -> Effekte seitlich', () => {
+  const e = new E.Engine({ log() {}, onStatus() {} });
+  e.setDevice('smartx:Media_Overlay_Converter_Source_CF_24_MONO');
+  assert.strictEqual(e.synth.cfg.center, true); assert.strictEqual(e.synth.cfg.stereo, false);
+  e.setDevice('mix:CarPlayMain_CF_48_STEREO');
+  assert.strictEqual(e.synth.cfg.center, false); assert.strictEqual(e.synth.cfg.stereo, true);
+  e.setDevice('smartx:ActiveSoundMedia_CF_48_STEREO');
+  assert.strictEqual(e.synth.cfg.center, false); assert.strictEqual(e.synth.cfg.stereo, true);
+  e.stop();
+});
+
+test('Begrenzer: nie über der Decke, kein Abschneiden, auch bei Extrem-Einstellungen und Knallern', () => {
+  for (const id of ['b58x', 'xtreme', 'v8x', 'turbo4', 'custom']) {
+    for (const loudDb of [0, 9, 18]) {
+      const s = new Synth(24000);
+      s.configure({ profile: id, volume: 1, loudDb, bassDb: 14, subDb: 8, protect: 0, preDb: 15, backfirePct: 1, turboPct: 1 });
+      s._setProfile(id); s.pending = null; s._reset();
+      const f = new Float32Array(480); let pk = 0;
+      for (let k = 0; k < 400; k++) {
+        const t = k / 100, p = t < 2.5 ? { rpm: 1500 + 1200 * t, load: 1, speed: 80 } : { rpm: 4500 - 800 * (t - 2.5), load: 0, overrun: true, speed: 80 };
+        s.setParams(p); pk = Math.max(pk, s.render(f, 240));
+      }
+      const st = s.stats();
+      assert.ok(pk <= 0.985, id + '/' + loudDb + ': Spitze ' + pk);
+      assert.strictEqual(st.clips, 0, id + '/' + loudDb + ': Notbremse griff ' + st.clips + 'x');
+      if (loudDb < 18) assert.ok(pk <= 0.9, id + '/' + loudDb + ': Decke -1 dBFS, Spitze ' + pk.toFixed(3));
+    }
+  }
+});
+
+test('Kerbfilter (Klapperfrequenz): senkt genau dort ab, Rest bleibt', () => {
+  const tone = (notchHz, f) => { const s = new Synth(24000); s.configure({ profile: 'b58', volume: 0.6, notchHz, protect: 0 }); s._setProfile('b58');
+    // Sinus direkt durch den Ausgangsteil: Filter vergleichen
+    const b = s.fNotch; b.reset(); let e = 0; for (let i = 0; i < 24000; i++) { const y = notchHz ? b.run(Math.sin(2 * Math.PI * f * i / 24000)) : Math.sin(2 * Math.PI * f * i / 24000); if (i > 4800) e += y * y; } return 10 * Math.log10(e / 19200 * 2); };
+  assert.ok(tone(125, 125) < -8, 'bei 125 Hz: ' + tone(125, 125).toFixed(1) + ' dB');
+  assert.ok(tone(125, 400) > -1, 'bei 400 Hz: ' + tone(125, 400).toFixed(1) + ' dB');
+  const s = new Synth(24000); s.configure({ notchHz: 20 }); assert.strictEqual(s.cfg.notchHz, 0, 'unter 40 Hz: aus');
+});
+
+test('B58: Ordnungen eines Reihensechsers (3. führt, 1,5/4,5/6 unter Last hörbar), Last macht lauter', () => {
+  const ord = (rpm, load) => {
+    const s = new Synth(24000); s.configure({ profile: 'b58', volume: 0.8, startSound: false, carIdle: 700, carRedline: 6500 });
+    const f = new Float32Array(480), x = [];
+    for (let k = 0; k < 350; k++) { s.setParams({ rpm, load, speed: 60 }); s.render(f, 240); if (k >= 150) for (let i = 0; i < 480; i += 2) x.push(f[i]); }
+    const f1 = s._virtualRpm(rpm) / 60, g = (fr) => { const w = 2 * Math.PI * fr / 24000, c = 2 * Math.cos(w); let s1 = 0, s2 = 0; for (let i = 0; i < x.length; i++) { const wn = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (x.length - 1)); const v = x[i] * wn + c * s1 - s2; s2 = s1; s1 = v; } return Math.sqrt(Math.max(0, s1 * s1 + s2 * s2 - c * s1 * s2)); };
+    const a = {}; [1.5, 3, 4.5, 6].forEach((o) => { a[o] = g(o * f1); });
+    let e = 0; for (const v of x) e += v * v;
+    return { a, rms: Math.sqrt(e / x.length) };
+  };
+  const full = ord(3000, 1), part = ord(3000, 0.05);
+  const db = (o) => 20 * Math.log10(full.a[o] / full.a[3]);
+  assert.ok(full.a[3] >= Math.max(full.a[1.5], full.a[4.5], full.a[6]), '3. Ordnung führt');
+  [1.5, 4.5, 6].forEach((o) => assert.ok(db(o) > -18, 'Ordnung ' + o + ': ' + db(o).toFixed(1) + ' dB'));
+  assert.ok(full.rms > part.rms * 2, 'Vollgas deutlich lauter als ohne Last: ' + full.rms.toFixed(3) + ' vs ' + part.rms.toFixed(3));
+});
+
 test('Wege ohne Audiomanager machen keine Aufrufe', async () => {
   const { am, signals } = fakeAm();
   const r = new CarRoute(signals, quiet, null);
@@ -399,7 +495,10 @@ test('Einstellungen: Telefon/Ansagen-Option, Experten- und Motor-Gruppe, Tonwege
   const by = Object.fromEntries(j.settings.map((x) => [x.key, x]));
   assert.strictEqual(by.duck.default, true);
   assert.strictEqual(by.route.group, 'Experten');
-  assert.ok(!by.alsaDevice && by.route.options.length === 2, 'nur Tonwege, die im Auto gehen');
+  // zwei im Auto bewährte Wege, dazu (1.4.0) ein ausdrücklich experimenteller zum Ausprobieren im Stand
+  assert.ok(!by.alsaDevice && by.route.options.length === 3, 'nur Tonwege, die im Auto gehen (+ ein experimenteller)');
+  assert.deepStrictEqual(by.route.options.map((o) => o[0]), ['auto', 'overlayOnly', 'media']);
+  assert.ok(/experimentell/.test(by.route.options[2][1]) && by.route.default === 'auto', 'klar gekennzeichnet, nie Standard');
   assert.strictEqual(by.carRedline.group, 'Motor anpassen');
   assert.ok(!by.dialVolume);
 });
@@ -434,10 +533,38 @@ test('Bei hoher Drehzahl lauter als bei niedriger (gleiche Last)', () => {
   assert.ok(hi > lo * 1.25, 'hoch ' + hi.toFixed(3) + ' vs niedrig ' + lo.toFixed(3));
 });
 
-test('Drehrad bleibt beim Auto: Kit hält den Controller nicht (MGU_NO_GRAB), App greift nicht zu', () => {
+test('iDrive-Controller: Kit bedient die Seite nur, solange sie sichtbar ist; abschaltbar; App greift nie selbst', () => {
   const src = fs.readFileSync(path.join(ROOT, 'apps/tomwrks_sound/main.js'), 'utf8');
-  assert.ok(/^process\.env\.MGU_NO_GRAB = '1';/m.test(src));
+  assert.ok(!/MGU_NO_GRAB\s*=/.test(src), 'Kit-Fokus nicht mehr pauschal aus');
   assert.ok(!/controller\.grab\(true\)|controller\.onInput\(/.test(src));
+  assert.ok(/controller\.kitFocus\(on\)/.test(src) && /get\('ctrlPage'\)/.test(src), 'Einstellung ctrlPage schaltet kitFocus');
+  const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/tomwrks_sound/app.json'), 'utf8'));
+  const cp = app.settings.find((x) => x.key === 'ctrlPage');
+  assert.ok(cp && cp.type === 'bool' && cp.default === true);
+  // Kit: Griff nur bei sichtbarer, nicht verdeckter Seite (Test im Einzelnen: kit/tools/test_runtime.js)
+  const disp = fs.readFileSync(path.join(ROOT, 'kit/runtime/display.js'), 'utf8');
+  assert.ok(/const on = \(this\.grabbing \|\| kit\) && this\._shown\(\);/.test(disp));
+  // Ein/Aus ist das erste Ziel, die Lautstärke per Drehen einstellbar
+  const UI = require(path.join(ROOT, 'apps/tomwrks_sound/ui.js'));
+  const h = UI.hits(Profiles.list, false);
+  assert.strictEqual(h[0].key, 'power'); assert.strictEqual(h[0].act, 'mute');
+  assert.ok(h[0].w >= 400 && h[0].h >= 80, 'Ein/Aus groß: ' + h[0].w + 'x' + h[0].h);
+  assert.ok(h.some((x) => x.key === 'vol' && x.turn));
+  assert.ok(UI.hitsDiag(false, false)[0].key === 'power' && UI.hitsEdit(false)[0].key === 'power', 'Ein/Aus in jeder Ansicht');
+  // Tippen auf den Regler geht weiter an volAt (Ziehen), nicht an das Controller-Ziel
+  assert.strictEqual(UI.hitAt(Profiles.list, h.find((x) => x.key === 'vol').x + 40, 300, null, false, false), null);
+});
+
+test('Ein/Aus-Knopf: an blau mit grüner Lampe, aus rot umrandet mit roter Lampe, Text sagt den Zustand', () => {
+  const UI = require(path.join(ROOT, 'apps/tomwrks_sound/ui.js'));
+  const run = (st) => { const calls = []; const g = { rect() {}, line() {}, arc() {}, rrect(x, y, w, h, r, col) { calls.push({ k: 'r', x, y, w, h, col }); }, text(t, x, y, size, col) { calls.push({ k: 't', t: String(t), col }); } };
+    UI.draw(g, Object.assign({ profiles: Profiles.list, profile: 'b58', rpm: 0, speed: 0, gear: '', volume: 0.8, enabled: true, wide: false, audio: { ok: true, text: 'x' } }, st)); return calls; };
+  const P = UI.PWR, at = (c) => c.k === 'r' && c.x === P.x && c.y === P.y && c.w === P.w;
+  const on = run({ power: true, enabled: true }), off = run({ power: false, enabled: false }), parked = run({ power: true, enabled: false });
+  assert.ok(on.some((c) => c.t === 'SOUND AN') && off.some((c) => c.t === 'SOUND AUS'));
+  assert.strictEqual(on.find(at).col, UI.colors.accent); assert.strictEqual(off.find(at).col, UI.colors.crit);
+  assert.ok(on.some((c) => c.k === 'r' && c.col === UI.colors.ok) && off.some((c) => c.k === 'r' && c.w === 16 && c.col === UI.colors.crit), 'Lampe');
+  assert.ok(parked.some((c) => c.t === 'stumm im Stand'), 'an, aber im Stand stumm: gesagt');
 });
 
 test('Oberfläche: alles Bedienbare links von x = 1140 (geteilte Ansicht verdeckt rechts)', () => {
@@ -1620,7 +1747,8 @@ test('Oberfläche: Gang groß neben dem Drehzahlmesser, alle Profile passen auf 
   const g = { rect() {}, rrect() {}, line() {}, arc() {}, text(t, x, y, size, col, al, w) { calls.push({ t: String(t), size, w }); } };
   UI.draw(g, { profiles: Profiles.list, profile: 'b58', rpm: 3000, speed: 87, gear: '4', volume: 0.8, enabled: true, wide: true, audio: { ok: true, text: 'x' } });
   const gear = calls.find((c) => c.w === 'gear');
-  assert.ok(gear && gear.t === '4' && gear.size >= 100, 'Gang als große Ziffer in der Gang-Schrift');
+  // (seit 1.4.0 kleinerer Drehzahlmesser: darunter der große Ein/Aus-Knopf)
+  assert.ok(gear && gear.t === '4' && gear.size >= 76, 'Gang als große Ziffer in der Gang-Schrift');
   assert.ok(calls.some((c) => c.t === '87') && calls.some((c) => c.t === 'km/h'));
   calls.length = 0;
   UI.draw(g, { profiles: Profiles.list, profile: 'b58', rpm: 0, speed: 0, gear: '', volume: 0.8, enabled: true, wide: false, audio: { ok: true, text: 'x' } });
@@ -1653,7 +1781,7 @@ test('Repository: kein BMW-SDK, IDs und Manifeste stimmen, jedes gelesene Signal
   const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
   assert.strictEqual(app.id, 'tomwrks_sound'); assert.strictEqual(tool.id, 'tomwrks-audiod');
   assert.strictEqual(app.title, 'TomWrks Sound'); assert.strictEqual(app.loggingId, 'TWSD');
-  assert.strictEqual(app.version, '1.2.0'); assert.strictEqual(tool.version, '1.2.0'); assert.deepStrictEqual(app.requires, { 'tomwrks-audiod': '1.2.0' });
+  assert.strictEqual(app.version, '1.4.0'); assert.strictEqual(tool.version, '1.4.0'); assert.deepStrictEqual(app.requires, { 'tomwrks-audiod': '1.4.0' });
   assert.deepStrictEqual(app.mguHmi, ['ID7']); assert.deepStrictEqual(tool.mguHmi, ['ID7']);
   assert.deepStrictEqual(repo.apps.mguHmi, ['ID7']);
   assert.deepStrictEqual(repo.tools.map((t) => [t.id, t.path, t.mguHmi]), [['tomwrks-audiod', 'tools/tomwrks-audiod', ['ID7']]]);

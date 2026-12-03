@@ -112,6 +112,8 @@ class AudioLink extends EventEmitter {
   }
 
   test() { return this.send({ op: 'test' }); }
+  /** Resonanz-Suche (Sinus 40–400 Hz, -18 dBFS) starten oder abbrechen */
+  sweep(on) { return this.send(on === false ? { op: 'sweep', stop: true } : { op: 'sweep' }); }
 
   /** Technische Zeilen vom Dienst anfordern; sie kommen als Ereignis 'diag'. */
   diagnose() { return this.send({ op: 'diag' }); }

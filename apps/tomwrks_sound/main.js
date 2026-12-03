@@ -1,7 +1,7 @@
 'use strict';
-// Vor dem Laden des Kits: Das Kit hält sonst den iDrive-Controller, solange es den Bildschirm führt (GPU-Renderer),
-// und das Drehrad wandert über unsere Knöpfe statt die Musik zu regeln. Bedienung der Seite per Touch.
-process.env.MGU_NO_GRAB = '1';
+// iDrive-Controller (seit 1.4.0): Das Kit hält ihn nur, solange diese Seite sichtbar und nicht verdeckt ist
+// (kit/runtime/display.js _grab) – geschlossen oder mit einem Popup darüber gehört er sofort wieder dem HMI.
+// BACK, MENU und Touch bleiben immer beim HMI. Abschaltbar: Einstellung "iDrive-Controller bedient die Seite".
 /*
  * TomWrks Sound – App für den mgu-store (Format: idrive7-apps-Kit, mgu.run)
  *
@@ -28,7 +28,7 @@ const CarRoute = require('./car_route');
 const Diagnose = require('./diagnose');
 const Clock = require('./clock');
 
-const VERSION = '1.2.0';
+const VERSION = '1.4.0';
 // eigener Reiter "Sound" neben "Settings" im Kopf des Kits (führt aus den Einstellungen zurück)
 const TAB_INFO = { tabs: ['Sound'], sel: 0, badges: [] };
 // Audiomanager-Verbindung: Sie braucht im Auto ~6 s, bis sie hörbar ist (CS_CONNECTED). Darum wird sie schon beim
@@ -40,7 +40,7 @@ const WAKE_GAP_MS = 300000;    // so lange ohne Fahrzeugdaten = das Auto hat ges
 const DEFAULTS = {
   enabled: true, profile: Profiles.DEFAULT, volume: 80, loud: 1, bass: 0, protect: 1, turboOn: true, popsOn: true, dsgOn: true, shiftEffect: true, startSound: true,
   muteParked: false, duck: true, knobMusic: true, radio: true, knobComp: 0, followMode: true, narrow: false, speedVol: 4, predictMs: 120, loadSource: 'auto', route: 'auto', knobCal: 'off',
-  bmwVolume: true, maxTorque: 400, carIdle: 800, carRedline: 4800,
+  bmwVolume: true, maxTorque: 300, carIdle: 700, carRedline: 6500, notchHz: 0, ctrlPage: true, resoTest: 'off',
   cuCyl: 6, cuDisp: 3, cuMaxRpm: 6500, cuBoomHz: 66, cuBoomDb: 8, cuDrive: 2, cuRasp: 30, cuBark: 100, cuOpen: 70, cuTurbo: 50, cuWhistle: 2600, cuBackfire: 50, cuRattle: 50
 };
 // Einstellungen "Maximale Lautstärke" (0..3) und "Bass" (-1..3) -> Werte für den Dienst
@@ -80,8 +80,8 @@ function startCore(host) {
     const g = k => setting(settings, k);
     feedCfg = {
       loadSource: String(g('loadSource')),
-      maxTorque: num(g('maxTorque'), 400),
-      carIdle: num(g('carIdle'), 800),
+      maxTorque: num(g('maxTorque'), DEFAULTS.maxTorque),
+      carIdle: num(g('carIdle'), DEFAULTS.carIdle),
       predictMs: num(g('predictMs'), 120)
     };
     synthCfgCache = {
@@ -91,7 +91,8 @@ function startCore(host) {
       intensity: 0.7,
       sport: false,
       carIdle: feedCfg.carIdle,
-      carRedline: num(g('carRedline'), 4800),
+      carRedline: num(g('carRedline'), DEFAULTS.carRedline),
+      notchHz: num(g('notchHz'), 0),
       route: CarRoute.setting(String(g('route'))) ? String(g('route')) : 'auto',
       device: 'auto',
       duck: false,
@@ -126,7 +127,10 @@ function startCore(host) {
   let ducked = false, held = true;   // held: Kanal gerade nicht hörbar (noch nicht verbunden, weg, Knopf gedreht) -> leise
   let outDb = 0;             // Ausgleich des Lautstärkeknopfs (CarRoute.compDb)
   const pushCfg = () => {
-    refresh(); synthCfgCache.outDb = outDb; synthCfgCache.duck = ducked; synthCfgCache.hold = held; link.configure(synthCfgCache);
+    refresh();
+    // Resonanz-Suche (Einstellung, Experten): einmal starten, die Einstellung springt zurück
+    if (String(setting(settings, 'resoTest')) === 'on') { setSetting('resoTest', 'off'); lastActivity = Clock.now(); link.sweep(); log.info('tomwrks: Resonanz-Suche gestartet'); }
+    synthCfgCache.outDb = outDb; synthCfgCache.duck = ducked; synthCfgCache.hold = held; link.configure(synthCfgCache);
     if (core) { core.route.setDuck(uiCfg.duck); core.route.setKnob(uiCfg.knobMusic); core.route.setRadio(uiCfg.radio); core.route.setComp(uiCfg.knobComp); calMode(); }
   };
   // Abgleich der Lautstärke (Einstellung): gleichmäßiger Ton, +/− stellt den Motorsound bei der jetzigen Auto-Lautstärke nach
@@ -293,9 +297,10 @@ function audioStatus(c) {
   const l = c.link, ds = l.connected ? l.daemonStatus : null, r = c.route.short(), old = outdated(l);
   const svc = !l.connected ? (l.waiting() ? 'verbinde …' : l.why()) : !ds ? 'verbunden' : ds.error ? ds.error : ds.opening ? 'öffnet Kanal' : ds.playing ? 'spielt' : 'bereit';
   const ok = l.connected && !(ds && ds.error) && (!c.route.needsAm() || /^(verbunden|aus|Pause)/.test(c.route.state));
-  const key = svc + '|' + ok + '|' + r + '|' + old;
+  const hz = ds && ds.sweepHz ? ds.sweepHz : 0;
+  const key = svc + '|' + ok + '|' + r + '|' + old + '|' + hz;
   if (key !== audioCache.key) {
-    audioCache = { key, val: old ? { ok: false, text: 'TomWrks Sound Audio ' + old + ' veraltet – bitte auf ' + VERSION + ' aktualisieren' }
+    audioCache = { key, val: hz ? { ok: true, text: 'Resonanz-Suche: ' + hz + ' Hz · klappert es? Frequenz merken' } : old ? { ok: false, text: 'TomWrks Sound Audio ' + old + ' veraltet – bitte auf ' + VERSION + ' aktualisieren' }
       : !l.connected ? { ok: false, text: 'Audio-Dienst: ' + svc } : { ok, text: r + ' · ' + svc } };
   }
   return audioCache.val;
@@ -390,22 +395,42 @@ mgu.run({
       else if (h.act === 'diagNext' && diag) diag.page++;
       else if (h.act === 'diagClose') diag = null;
     };
-    // Touch-Ziele je Ansicht (schmal: Seitenfenster frei, breit: ganze Seite)
-    const mkHits = wide => ({ main: UI.hits(Profiles.list, wide).map(h => Object.assign({ run: () => act(h) }, h)),
-      edit: UI.hitsEdit(wide).map(h => Object.assign({ run: () => act(h) }, h)),
-      diag: UI.hitsDiag(wide, false).map(h => Object.assign({ run: () => act(h) }, h)),
-      details: UI.hitsDiag(wide, true).map(h => Object.assign({ run: () => act(h) }, h)) });
+    // Lautstärke mit dem Controller (Regler gedrückt, dann drehen): sofort hören (Vorschau), gespeichert 0,8 s nach dem
+    // letzten Dreh – nicht bei jeder Raste die Einstellungsdatei schreiben
+    let knobVol = null, knobSave = null;
+    const knobVolume = d => {
+      if (c.cal()) { c.calAdjust(d); return; }
+      knobVol = Math.max(0, Math.min(100, (knobVol != null ? knobVol : num(get('volume'), 80)) + (d > 0 ? 5 : -5)));
+      c.previewVolume(knobVol);
+      clearTimeout(knobSave);
+      knobSave = setTimeout(() => { const v = knobVol; knobVol = null; if (v !== num(get('volume'), 80)) set('volume', v); c.previewVolume(null); }, 800);
+    };
+    // Touch-Ziele je Ansicht (schmal: Seitenfenster frei, breit: ganze Seite); turn: per Controller einstellbar
+    const withRun = h => Object.assign({ run: () => act(h) }, h, h.turn ? { turn: knobVolume } : {});
+    const mkHits = wide => ({ main: UI.hits(Profiles.list, wide).map(withRun),
+      edit: UI.hitsEdit(wide).map(withRun),
+      diag: UI.hitsDiag(wide, false).map(withRun),
+      details: UI.hitsDiag(wide, true).map(withRun) });
     UI.showPage(Profiles.ids.indexOf(String(get('profile'))), Profiles.list.length);   // Seite mit dem gewählten Sound
     let HITS_BY = { narrow: mkHits(false), wide: mkHits(true) };
 
     // Zwei Betriebsarten des Kits (kit/runtime/display.js):
-    //  - "Kit führt den Bildschirm" (cv.own: GPU-Renderer mit Touch-Weiterleitung): Touch und der iDrive-Knopf
-    //    gehen über die Ziele aus cv.target(...) – Drehen wandert über Chips/Knöpfe/Leiste, Drücken löst aus.
-    //    ctx.controller.onInput bekommt dann nichts (das Kit wertet den Knopf selbst aus).
-    //  - sonst: Bedienung über die Knöpfe der Seite (Sound wechseln, Stumm, Testsound) und die Einstellungen.
-    // Der iDrive-Knopf wird bewusst NICHT mehr belegt (controller.grab): Er blieb sonst auch außerhalb der App
-    // gefangen und regelte nur noch TomWrks Sound statt der Musik.
-    let own = false;
+    //  - "Kit führt den Bildschirm" (cv.own: GPU-Renderer mit Touch-Weiterleitung): Touch und der iDrive-Controller
+    //    gehen über die Ziele aus cv.target(...) – Drehen wandert über Ein/Aus, Chips, Lautstärke und Leiste, Drücken
+    //    löst aus; auf dem Lautstärkeregler regelt Drehen nach dem Drücken die Lautstärke (nochmal drücken: fertig).
+    //    Schieben (hoch/runter/links/rechts) springt zum nächsten Ziel in der Richtung, links ohne Ziel = zurück.
+    //    Das Kit hält den Controller dafür nur, solange die Seite sichtbar ist (davor blieb er auch außerhalb der App
+    //    gefangen – darum war er bis 1.2 ganz abgeschaltet). BACK, MENU und Touch bleiben beim HMI.
+    //  - sonst (anderer Renderer, keine Eingabe-Schleuse): die RHMI-Knöpfe der Leiste mit dem normalen HMI-Fokus.
+    // Die App selbst greift den Controller nie (controller.grab bleibt aus), das Kit macht es nur für die Seite.
+    let own = false, kitFocus = null;
+    const syncFocus = () => {
+      const on = bool(get('ctrlPage'));
+      if (on === kitFocus || !ctx.controller || !ctx.controller.kitFocus) return;
+      kitFocus = on;
+      try { ctx.controller.kitFocus(on); log.info('tomwrks: iDrive-Controller ' + (on ? 'bedient die Seite' : 'bleibt beim HMI')); } catch (e) { /* älteres Kit */ }
+    };
+    syncFocus();
     if (ctx.controller && ctx.controller.grab) { try { ctx.controller.grab(false); } catch (e) { /* egal */ } }
     // Rückfall: Tippen ohne Ziel (falls ein Kit-Stand Taps nur über onTap liefert)
     // Reiter im Kopf (wo das Kit den Bildschirm führt): "Sound" = diese Seite; schließt eine offene Einstellungsseite
@@ -470,10 +495,11 @@ mgu.run({
     ctx.loop('MAIN', 20, () => {
       const s = c.last();
       const cfg = c.synthCfg();
-      const a = audioStatus(c), now = Clock.now(), k = c.cal();
+      syncFocus();
+      const a = audioStatus(c), now = Clock.now(), k = c.cal(), power = bool(get('enabled'));
       const ev = edit ? editValues() : null, tOn = bool(get('turboOn')), pOn = bool(get('popsOn'));
       if (diag && now - diag.at >= 500) { const m = c.diag(); if (JSON.stringify(m) !== JSON.stringify(diag.model)) { diag.model = m; diag.at = now; } }
-      const dOn = bool(get('dsgOn')), key = cfg.profile + '|' + dOn + UI.page() + tOn + pOn + (ev ? ev.join() : '') + '|' + cfg.enabled + '|' + cfg.volume + '|' + cfg.sport + '|' + cfg.mode + '|' + c.ui().wide + '|' + cfg.carRedline + '|' +
+      const dOn = bool(get('dsgOn')), key = cfg.profile + '|' + power + '|' + dOn + UI.page() + tOn + pOn + (ev ? ev.join() : '') + '|' + cfg.enabled + '|' + cfg.volume + '|' + cfg.sport + '|' + cfg.mode + '|' + c.ui().wide + '|' + cfg.carRedline + '|' +
         (s ? Math.round(s.rpm / 10) : '-') + '|' + c.gear() + '|' + Math.round(c.speed()) + '|' + a.text + '|' + a.ok + '|' +
         (diag ? diag.details + ':' + diag.page + ':' + diag.lines.length + ':' + diag.at : '') + (k ? '|' + k.vol + '|' + k.db + '|' + k.off : '');
       if (now - lastDraw < 33 || (key === lastKey && now - lastDraw < 1000)) return undefined;
@@ -488,7 +514,7 @@ mgu.run({
       if (!!cv.own !== own) { own = !!cv.own; log.info('tomwrks: Kit führt den Bildschirm: ' + own); lastKey = ''; }
       st.profile = cfg.profile;
       st.rpm = s ? s.rpm : 0; st.speed = c.speed(); st.gear = c.gear();
-      st.redline = cfg.carRedline; st.volume = cfg.volume; st.enabled = cfg.enabled;
+      st.redline = cfg.carRedline; st.volume = cfg.volume; st.enabled = cfg.enabled; st.power = power;
       st.sport = cfg.sport; st.demo = !s; st.mode = cfg.mode; st.wide = c.ui().wide; st.own = own;
       st.audio = a; st.cal = k;
       st.diag = diag; st.turboOn = tOn; st.popsOn = pOn; st.dsgOn = dOn; st.edit = ev;
@@ -496,7 +522,7 @@ mgu.run({
       // Ziele nach dem Zeichnen registrieren (wie apps/dyno, live_data: nur wenn cv.own)
       if (own && typeof cv.target === 'function') {
         const hb = HITS_BY[c.ui().wide ? 'wide' : 'narrow'], list = diag ? (diag.details ? hb.details : hb.diag) : edit ? hb.edit : hb.main;
-        for (let i = 0; i < list.length; i++) { const h = list[i]; cv.target(h.x, h.y, h.w, h.h, h.run, h.key, h.r); }
+        for (let i = 0; i < list.length; i++) { const h = list[i]; cv.target(h.x, h.y, h.w, h.h, h.run, h.key, h.r, h.turn); }
       }
       return ctx.ui.image('MAIN_GFX', cv);
     });

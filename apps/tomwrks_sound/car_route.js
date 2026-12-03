@@ -41,7 +41,12 @@ const ROUTES = {
   overlay:     { label: 'Overlay-Mix', source: 1048, sink: SINK_FRONT, device: 'smartx:Media_Overlay_Converter_Source_CF_24_MONO' },
   // music: Quelle des Audiomanagers, die dort spielt; channel: ihr SmartX-Kanal
   mixCarplay:  { label: 'In der CarPlay-Musik', source: null, sink: null, device: 'mix:CarPlayMain_CF_48_STEREO', channel: 'CarPlayMain_CF_48_STEREO', music: 266 },
-  mixAndroid:  { label: 'In der Android-Auto-Musik', source: null, sink: null, device: 'mix:AndroidAutoMedia_CF_48_STEREO', channel: 'AndroidAutoMedia_CF_48_STEREO', music: 273 }
+  mixAndroid:  { label: 'In der Android-Auto-Musik', source: null, sink: null, device: 'mix:AndroidAutoMedia_CF_48_STEREO', channel: 'AndroidAutoMedia_CF_48_STEREO', music: 273 },
+  // EXPERIMENTELL, nur auf ausdrücklichen Wunsch (Einstellung Tonweg): eigene Medienquelle "ActiveSoundMedia" (Stereo, 48 kHz,
+  // über alle Lautsprecher wie Musik). Nicht in jedem Softwarestand vorhanden und im Auto noch nicht bestätigt hörbar;
+  // die Quellnummer wird beim Verbinden nach Namen gesucht (getListMainSources). Fehlt sie, bleibt der Ton aus und die
+  // Diagnose sagt es – es wird nichts anderes versucht. Kann die Musik pausieren (Medienquelle).
+  media:       { label: 'Active-Sound-Kanal (experimentell)', source: null, sourceName: 'ActiveSoundMedia', sink: SINK_FRONT, device: 'smartx:ActiveSoundMedia_CF_48_STEREO' }
 };
 const DEFAULT_ROUTE = 'overlay';
 const MIX_IDS = ['mixCarplay', 'mixAndroid'];
@@ -505,7 +510,7 @@ class CarRoute {
     } catch (e) { /* Liste nicht lesbar: Zustand lassen */ } finally { this.duckBusy = false; }
   }
 
-  needsAm() { const r = ROUTES[this.routeId]; return !!(r && r.source != null); }
+  needsAm() { const r = ROUTES[this.routeId]; return !!(r && (r.source != null || r.sourceName)); }
 
   /** Zustand für die Diagnose (diagnose.js). */
   info() {
@@ -641,6 +646,13 @@ class CarRoute {
 
   async _connect(id, r) {
     this.state = 'verbinde';
+    if (r.sourceName && r.source == null) {
+      const src = listOf(await this._call(this.am, 'getListMainSources', {}, 3000), ['listMainSources']);
+      const hit = src.filter(function (x) { return String(x.name || '') === r.sourceName; })[0];
+      if (!hit || hit.sourceID == null) throw new Error('Quelle ' + r.sourceName + ' gibt es in diesem Auto nicht');
+      r.source = hit.sourceID;
+      this.log.info('tomwrks: Quelle ' + r.sourceName + ' = ' + r.source);
+    }
     // belegte Verbindungen derselben Quelle übernehmen
     let list = [];
     try { list = await this._connections(); } catch (e) { list = []; }

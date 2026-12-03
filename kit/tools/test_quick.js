@@ -14,7 +14,7 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const full = process.argv.indexOf('--full') >= 0;
-const JOBS = ['test_tomwrks_route.js', 'test_autostart.js', 'test_alsa_play.py']
+const JOBS = ['test_tomwrks_route.js', 'test_tomwrks_bank.js', 'test_autostart.js', 'test_alsa_play.py']
   .concat(full ? ['test_tomwrks_chaos.js', 'test_engine_e2e.js', 'test_daemon.js', 'tomwrks_popscan.js', 'tomwrks_soak.js'] : []);
 
 let bad = 0;
