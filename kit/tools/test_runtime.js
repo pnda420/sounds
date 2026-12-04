@@ -403,13 +403,24 @@ function signalsWithFakeNative() {
             subscribeToAvailability: () => { log.push('avail ' + cfg.name); return null; },
             subscribe: (o) => native('sub ' + o.name),
             isAvailable: () => true,
-            getValue: () => Promise.resolve({}),
+            getValue: () => native('get', {}),
+            setValue: () => native('set', {}),
         }),
     };
     const Module = require('module'), load = Module._load;
     Module._load = function (request) { return request === 'someip' ? fake : load.apply(this, arguments); };
     try { return { sig: require(file), log }; } finally { Module._load = load; }
 }
+
+test('signals: Logfahrt subscribes without calling a getter, setter or method even when available', async () => {
+    const { sig, log } = signalsWithFakeNative();
+    const config = await sig.readConfig('test.Cds');
+    config.fields.rpm = {getter:{}, notifier:{}, setter:{}};
+    const watch = await sig.watch('test.Cds', '1', {rpm:() => {}}, null, {notificationsOnly:true, config});
+    assert(watch.available && !watch.error);
+    await watch.shutdown();
+    assert.deepStrictEqual(log, ['build test.Cds', 'avail test.Cds', 'sub rpm']);
+});
 
 test('signals: a method call goes ahead of the watch() set-ups waiting', async () => {
     const { sig, log } = signalsWithFakeNative();

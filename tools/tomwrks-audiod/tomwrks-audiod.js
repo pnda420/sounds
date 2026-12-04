@@ -28,7 +28,7 @@ const cp = require('child_process');
 const path = require('path');
 const E = require('./engine');
 
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const SOCKETS = process.env.TOMWRKS_AUDIOD_SOCKET
   ? [process.env.TOMWRKS_AUDIOD_SOCKET]
   : ['/run/tomwrks-audiod/audiod.sock', '/tmp/tomwrks-audiod.sock'];
@@ -75,9 +75,21 @@ function runDaemon() {
     } catch (e) { /* /tmp nicht beschreibbar: egal */ }
   }
 
-  function onMessage(m) {
+  function onMessage(m, sock) {
     if (!m || typeof m !== 'object') return;
-    if (m.op === 'params') engine.params(m);
+    if (m.op === 'params') {
+      const observed = Number.isSafeInteger(m.traceId) && sock.bufferSize < 16384;
+      const before = observed && process.hrtime();
+      engine.params(m);
+      if (observed) {
+        const took = process.hrtime(before);
+        const synth = engine.synth;
+        sock.write(JSON.stringify({op:'paramsObserved', traceId:m.traceId,
+          synth:{targetRpm:synth.target.rpm, rpm:synth.rpm, load:synth.load, turboSpool:synth.spool,
+            shiftActive:synth.shiftT >= 0, dsgActive:synth.dsgT >= 0, popEnvelope:synth.bgEnv},
+          processingMs:took[0]*1000 + took[1]/1e6}) + '\n');
+      }
+    }
     else if (m.op === 'config') { engine.configure(m.cfg); }
     else if (m.op === 'test') { log('Testsound'); engine.test(); }
     else if (m.op === 'sweep') { log(m.stop ? 'Resonanz-Suche beendet' : 'Resonanz-Suche'); engine.sweep(!m.stop); }
@@ -117,7 +129,7 @@ function runDaemon() {
         while ((i = rx.indexOf('\n')) >= 0) {
           const line = rx.slice(0, i); rx = rx.slice(i + 1);
           if (!line) continue;
-          try { onMessage(JSON.parse(line)); } catch (e) { /* kaputte Zeile ignorieren */ }
+          try { onMessage(JSON.parse(line), sock); } catch (e) { /* kaputte Zeile ignorieren */ }
         }
         if (rx.length > 65536) rx = '';
       });

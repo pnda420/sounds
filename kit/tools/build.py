@@ -395,6 +395,30 @@ def manifest_for(spec):
 UNIT_CATALOG = os.environ.get('MGU_SOMEIP_CATALOG', '/etc/oap/someip/someip-interfaces.json')
 
 
+def add_vehicle_notifiers(spec, catalog):
+    """Select telemetry notifications from the actual build unit; request no getters or methods."""
+    try:
+        with open(catalog, encoding='utf-8') as stream:
+            db = json.load(stream)
+    except (OSError, ValueError):
+        return
+    domains = re.compile(r'^de\.bmw\.(?:.*\.)?(?:vehicle|powertrain|drivingexcitement|chassis|body|'
+                         r'climate|airconditioning|drivetrain|energy|wheel|brake|steering|suspension)', re.I)
+    telemetry = re.compile(r'speed|rpm|torque|pedal|throttle|load|temp|pressure|mass|ignition|fuel|'
+                           r'inject|gear|shift|brake|steer|wheel|accel|voltage|battery|terminal|'
+                           r'condition|door|climate|stability|engine|drivingmode', re.I)
+    for iface, definition in db.get('interfaces', {}).items():
+        instances = db.get('instanceIDs', {}).get(iface)
+        if not domains.search(iface) or not isinstance(instances, dict) or not instances:
+            continue
+        for field, attr in definition.get('fields', {}).items():
+            if telemetry.search(field) and isinstance(attr, dict) and 'notifier' in attr:
+                entries = spec['signals'].setdefault(iface, {'_optional': 'Logfahrt'})
+                entries.setdefault(field, 's')
+                if set(instances) != {'1'}:
+                    entries['_instances'] = sorted(instances)
+
+
 def fit_to_unit(manifest, spec, catalog=None):
     """Takes out of manifest (in place) what this unit's interface catalog lacks, so BMW's installer accepts the app:
     BMW's generator refuses the whole app for one field, method, broadcast or instance its firmware's version of an
@@ -594,6 +618,8 @@ def build(app_id, language='en', preview_only=False):
     os.makedirs(os.path.join(src, 'config'))
     os.makedirs(os.path.join(src, 'node_modules', 'oap-sdk'))
 
+    if spec.get('vehicleDiagnostics'):
+        add_vehicle_notifiers(spec, UNIT_CATALOG)
     manifest = manifest_for(json.loads(json.dumps(spec)))
     missing = fit_to_unit(manifest, spec)
     for what, loses in missing.items():
@@ -640,10 +666,10 @@ def build(app_id, language='en', preview_only=False):
     for f in os.listdir(adir):
         if f.endswith('.js'):
             shutil.copy(os.path.join(adir, f), os.path.join(src, 'javascript', 'app.js' if f == 'main.js' else f))
-        elif f.endswith(('.wasm', '.wad')) or f in ('LICENSE', 'NOTICE'):
+        elif (spec.get('vehicleDiagnostics') and f == 'logfahrt_worker.py') or f.endswith(('.wasm', '.wad')) or f in ('LICENSE', 'NOTICE'):
             # files the app reads as they are (doom: the game as WebAssembly, its data, its licences)
             shutil.copy(os.path.join(adir, f), os.path.join(src, 'javascript', f))
-        elif os.path.isdir(os.path.join(adir, f)):
+        elif f != '__pycache__' and os.path.isdir(os.path.join(adir, f)):
             # data folders go along as one compressed file, read with kit/runtime/pack.js
             # (e.g. dtc_scanner/dtc_db, the fault text database -> dtc_db.pack)
             raw, size, _ = pack_data.pack(os.path.join(adir, f), os.path.join(src, 'javascript', f + '.pack'))
@@ -728,6 +754,9 @@ def build(app_id, language='en', preview_only=False):
         with open(entry, 'wb') as file:
             file.write(comment.encode('utf-8') + body)
     rt_spec = {k: spec.get(k) for k in ('id', 'title', 'version', 'screens', 'settings', 'config', 'startWidget')}
+    if spec.get('vehicleDiagnostics'):
+        rt_spec['signals'] = spec['signals']
+        rt_spec['diagnosticCandidates'] = spec.get('diagnosticCandidates', {})
     rt_spec['stateIds'] = state_ids
     json.dump(rt_spec, open(os.path.join(src, 'javascript', 'kit', 'app-spec.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
     locale = {'language': language, 'strings': load_locale(language)}

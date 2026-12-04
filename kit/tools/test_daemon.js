@@ -68,7 +68,7 @@ d.stderr.on('data', (b) => { out += b; });
 
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
-const statuses = [], diags = [];
+const statuses = [], diags = [], observations = [];
 let client = null, rx = '';
 const send = (m) => client.write(JSON.stringify(m) + '\n');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -96,7 +96,7 @@ async function connect() {
     rx += s; let i;
     while ((i = rx.indexOf('\n')) >= 0) {
       const line = rx.slice(0, i); rx = rx.slice(i + 1);
-      try { const m = JSON.parse(line); if (m.op === 'status') statuses.push(m); else if (m.op === 'diag') diags.push(m); } catch (e) { /* egal */ }
+      try { const m = JSON.parse(line); if (m.op === 'status') statuses.push(m); else if (m.op === 'diag') diags.push(m); else if (m.op === 'paramsObserved') observations.push(m); } catch (e) { /* egal */ }
     }
   });
   await sleep(300);
@@ -113,6 +113,11 @@ async function connect() {
   ok(last().playing && last().profile === 'turbo5', 'spielt nach Einstellungen und Fahrzeugdaten (' + last().device + ', playing ' + last().playing + ', Profil ' + last().profile + ')');
   ok(last().outRate === 24000 && last().rt === 'ja', 'Overlay-Format 24 kHz, Player mit Echtzeit');
   clearInterval(feed);
+  ok(!observations.length, 'Normale Parameter lösen keine Diagnoseantwort aus');
+  send({ op:'params', rpm:2200, load:0.4, speed:70, traceId:42 });
+  for (let i=0; i<20 && !observations.length; i++) await sleep(20);
+  ok(observations.length === 1 && observations[0].traceId === 42 && observations[0].processingMs >= 0,
+    'Korrelation und Dauer der Parameterverarbeitung im Dienst');
 
   send({ op: 'diag' });
   await sleep(2500);

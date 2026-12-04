@@ -19,6 +19,8 @@ TomWrks Sound erzeugt live einen Motorsound und spielt ihn über die Fahrzeuglau
 (Last), Geschwindigkeit, Fahrmodus und **Gang**. Gibst du Gas, wird der Sound voller; beim Gleiten bleibt er dezent, im
 Schub blubbert er leise aus.
 
+**Neu in 1.5.0:** Logfahrt & Vehicle Diagnostics (siehe „Logfahrt mit iDrive 7“).
+
 **Neu in 1.4.0** (Details, Grenzen und Testplan: [docs/TECHNIK.md](docs/TECHNIK.md)):
 
 - **Realistischerer Klang:** Zusätzlich zum Impulsmodell spielen die echten Motorordnungen mit, phasenstarr zur
@@ -147,8 +149,8 @@ sonst spielen zwei Motorsounds über denselben Audiokanal – die andere in den 
 
 | Komponente | Version |
 |---|---|
-| TomWrks Sound (App) | 1.4.0 |
-| TomWrks Sound Audio (Tool) | 1.4.0 |
+| TomWrks Sound (App) | 1.5.0 |
+| TomWrks Sound Audio (Tool) | 1.5.0 |
 
 Nur für **iDrive 7** (`"mguHmi": ["ID7"]`). Neu und im Auto noch nicht bestätigt sind Gangsignal, Schalteffekt, das
 B58-Profil und alles aus 1.4.0 (Testplan in [docs/TECHNIK.md](docs/TECHNIK.md#9-testplan)) – Tonweg und Dienst stammen im Kern aus Sound Drive.
@@ -210,3 +212,18 @@ synthesis“).
 ## Lizenz
 
 [MIT](LICENSE). Die Copyright-Zeilen der Originalprojekte bleiben erhalten.
+
+## Logfahrt mit iDrive 7
+
+1. Im Stand **Settings → Logfahrt & Vehicle Diagnostics → Neue Logfahrt starten** wählen. Der Systemscan läuft einmal. Die zehn Minuten Aufnahmezeit beginnen mit der Anzeige **Aufzeichnung**. Die App darf anschließend im Hintergrund weiterlaufen.
+2. **Pausieren** unterbricht die Messung. **Fortsetzen** beginnt einen neuen Zeitabschnitt. **Um 5 Minuten verlängern** und **Logfahrt beenden** ändern die laufende Fahrt. Beim automatischen oder manuellen Ende auf **Abgeschlossen** warten.
+3. Unter **Abgeschlossene Logfahrten und Export** die Fahrt wählen. Die App zeigt die Inhalte des HTML-Berichts in ihrer nativen Ansicht. **Diagnosebericht exportieren** stellt das geprüfte ZIP unter dem angezeigten Pfad im App-Datenverzeichnis bereit, unter `logfahrten/Export/trip-…/`. Jede Fahrt hat einen eigenen Ordner, auch bei gleicher Startminute. Das ZIP über den bestehenden Dateizugriff auf das MGU kopieren. Der Dateiname verwendet UTC.
+4. Das gesamte ZIP an GPT Astra übergeben. Geeigneter Auftrag: „Lies README_AI_ANALYSIS.txt und prüfe die Vollständigkeit. Vergleiche die RPM- und Pedalereignisse, die erste Nutzung eines Werts, die Socket-Übergabe, die Verarbeitung im Audio-Dienst und die Pufferdaten. Belege jede Empfehlung mit Signal, Zeitfenster und Messwert. Kennzeichne technische Vermutungen.“
+
+Die Funktion nutzt Python 3 (auf dem MGU z. B. das bereits für Sound verwendete mgu-python) und dessen Standardbibliothek. Ein eigener Prozess schreibt die Rohdaten fortlaufend und prüft das ZIP. Die App begrenzt die Schreibwarteschlange auf rund 256 KiB zuzüglich einer Zeile und zählt verworfene Zeilen. Bei knapper Speicherkapazität beendet sie die Messung vorzeitig. Vorhandene Fahrten werden aufbewahrt. Abgebrochene Exporte können komprimierte Rohdaten im Sitzungsordner hinterlassen.
+
+**Reichweite der Messung.** Beim Bau auf dem Gerät erweitert der Kit die Abonnements anhand seines BMW-Katalogs um passende Fahrzeug-, Antriebs- und Fahrdynamikfelder mit Notifier auf den im Katalog benannten Instanzen. Ohne Gerätekatalog behält der Build die bisherigen Sound-Freigaben. Zusätzliche dokumentierte Kandidaten bleiben im Inventar und werden nur mit passender installierter Felddefinition abonniert. Bei der Fahrt erfasst die App den lesbaren Katalog, Linux-Dienste und Kommunikationsschnittstellen, SmartX-Endpunkte, ALSA-PCM-Zustände, drei AudioManager-Listen und die bestehenden Sound-Ereignisse. Berechtigungen und tatsächlicher Empfang sind im ZIP getrennt ausgewiesen. Namen dokumentierter Dienste liefern keine physische ECU-Zuordnung. Namensbasierte Parameterkandidaten benötigen eine fachliche Prüfung.
+
+**Zeitbasis.** In vehicle_data.jsonl sind Zeitangaben in Millisekunden relativ zum monotonen App-Anker gespeichert. `seq` verbindet Fahrzeugereignisse mit Motorsamples und Socket-Nachrichten. `traceId` verbindet eine Übergabe mit der optionalen Bestätigung des aktualisierten audiod. Sie misst dessen lokale Parameterverarbeitungsdauer und die vollständige Socket-Rundreise auf der App-Uhr. Ältere Dienste bleiben kompatibel und liefern keine Bestätigung. Pausen zählen nicht zu den Empfangsintervallen. Jitter ist deren Populationsstandardabweichung. Ohne Quelluhr oder Quellsequenz bleiben Quelllatenz und fehlende Quellupdates unbekannt. Die physische Lautsprecherlatenz erfordert eine separate Messung.
+
+Die Diagnose verändert keine Audioverbindungen und startet keine Testtöne. Das bestehende Sound-Routing arbeitet wie bisher. Die bereitgestellten Fahrzeugangaben sind Projektvorgaben. Simulatorfahrten sind im Export gekennzeichnet.

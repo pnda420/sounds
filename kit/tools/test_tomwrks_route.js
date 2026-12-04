@@ -1786,7 +1786,7 @@ test('Repository: kein BMW-SDK, IDs und Manifeste stimmen, jedes gelesene Signal
   const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
   assert.strictEqual(app.id, 'tomwrks_sound'); assert.strictEqual(tool.id, 'tomwrks-audiod');
   assert.strictEqual(app.title, 'TomWrks Sound'); assert.strictEqual(app.loggingId, 'TWSD');
-  assert.strictEqual(app.version, '1.4.0'); assert.strictEqual(tool.version, '1.4.0'); assert.deepStrictEqual(app.requires, { 'tomwrks-audiod': '1.4.0' });
+  assert.strictEqual(app.version, '1.5.0'); assert.strictEqual(tool.version, '1.5.0'); assert.deepStrictEqual(app.requires, { 'tomwrks-audiod': '1.5.0' });
   assert.deepStrictEqual(app.mguHmi, ['ID7']); assert.deepStrictEqual(tool.mguHmi, ['ID7']);
   assert.deepStrictEqual(repo.apps.mguHmi, ['ID7']);
   assert.deepStrictEqual(repo.tools.map((t) => [t.id, t.path, t.mguHmi]), [['tomwrks-audiod', 'tools/tomwrks-audiod', ['ID7']]]);

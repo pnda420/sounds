@@ -25,10 +25,11 @@ const UI = require('./ui');
 const AudioLink = require('./audio_link');
 const VehicleFeed = require('./vehicle_feed');
 const CarRoute = require('./car_route');
+const Logfahrt = require('./logfahrt');
 const Diagnose = require('./diagnose');
 const Clock = require('./clock');
 
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 // eigener Reiter "Sound" neben "Settings" im Kopf des Kits (führt aus den Einstellungen zurück)
 const TAB_INFO = { tabs: ['Sound'], sel: 0, badges: [] };
 // Audiomanager-Verbindung: Sie braucht im Auto ~6 s, bis sie hörbar ist (CS_CONNECTED). Darum wird sie schon beim
@@ -163,6 +164,7 @@ function startCore(host) {
     if (now - lastData > WAKE_GAP_MS || s.rpm > 300) lastActivity = now;
     lastData = now;
     last = s;
+    if (feed.diagnostics) feed.diagnostics.processed(s);
     link.params(s);
     const shouldMute = uiCfg.muteParked && s.speed < 0.5;
     if (shouldMute !== parkedMute) { parkedMute = shouldMute; pushCfg(); }
@@ -227,8 +229,9 @@ function startCore(host) {
   // ein vergessener Abgleich läuft nach einem Neustart nicht weiter
   if (uiCfg.cal !== 'off') { setSetting('knobCal', 'off'); pushCfg(); }
   route.start();
+  const drive = new Logfahrt(host, feed, link, route);
   // die Plattform beendet die App (Update, Abschalten): Tonweg sauber freigeben
-  if (host.app && typeof host.app.on === 'function') host.app.on('shutdown', () => { route.stop(); });
+  if (host.app && typeof host.app.on === 'function') host.app.on('shutdown', () => { drive.stop('shutdown'); route.stop(); });
   log.info('tomwrks: Kern gestartet, Version ' + VERSION + ', Tonweg ' + synthCfgCache.route);
 
   // Testsound: Tonweg sofort bereitstellen; ist er noch nicht hörbar (verbindet ~6 s), startet der Test, sobald er es ist
@@ -243,7 +246,7 @@ function startCore(host) {
     pushCfg();
   };
   const cal = () => (calOn ? { vol: route.compVol, db: route.compVol === null ? 0 : route.curveAt(route.compVol), off: !uiCfg.knobComp } : null);
-  core = { link, feed, gear: () => feed.gear(), route, pushCfg, cal, calAdjust: d => route.calAdjust(d), synthCfg, test, previewVolume, ui: () => uiCfg, last: () => last, speed: () => feed.speed(),
+  core = { drive, link, feed, gear: () => feed.gear(), route, pushCfg, cal, calAdjust: d => route.calAdjust(d), synthCfg, test, previewVolume, ui: () => uiCfg, last: () => last, speed: () => feed.speed(),
     marks,
     diag: () => Diagnose.build({ connected: link.connected, waiting: link.waiting(), why: link.why(), ds: link.connected ? link.daemonStatus : null, version: VERSION, outdated: outdated(link),
       rpm: last ? last.rpm : null, rpmAge: last ? Clock.now() - last.at : 0, src: last ? last.src : null, speed: feed.speed(), enabled: bool(setting(settings, 'enabled')), volume: synthCfgCache.volume, route: route.info(), marks }) };
@@ -330,6 +333,7 @@ mgu.run({
   background(bg) { return startCore(bg); },
   async start(ctx) {
     const c = startCore(ctx);
+    require('./logfahrt_ui').install(ctx, c.drive);
     const log = ctx.log || console;
     const get = k => setting(ctx.settings, k);
     // settings.set meldet die Änderung selbst über onChange (-> pushCfg); nur ohne onChange hier nachschieben,

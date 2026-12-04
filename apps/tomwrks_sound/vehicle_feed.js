@@ -148,6 +148,7 @@ class VehicleFeed extends EventEmitter {
         this._first('speed', v);
         if (raw === null || raw === 65535) return;
         this.v.speed = raw * 0.015625; this.v.speedAt = Clock.now();
+        if (this.diagnostics) this.diagnostics.accepted('speed');
       }
     });
     this._watch(IF.FES, {
@@ -162,6 +163,7 @@ class VehicleFeed extends EventEmitter {
         this._first('torque', v);
         if (raw === null || raw >= 4095) return; // 12 Bit, 4095 = kein Wert (car.js)
         this.v.torque = raw * 0.5 - 1023.5; this.v.torqueAt = Clock.now();
+        if (this.diagnostics) this.diagnostics.accepted('torque');
       }
     });
     // Gang (optional: Auto ohne diese Schnittstelle läuft wie bisher, nur ohne Gang und Schalteffekt)
@@ -201,6 +203,7 @@ class VehicleFeed extends EventEmitter {
         const pct = raw * 0.025;
         if (pct < -2 || pct > 102) return;
         this.v.pedal = clamp(pct, 0, 100); this.v.pedalAt = Clock.now();
+        if (this.diagnostics) this.diagnostics.accepted('pedal');
       }
     });
   }
@@ -224,9 +227,21 @@ class VehicleFeed extends EventEmitter {
     const never = e => /no SOME\/IP config|native module not available|^preview$/.test(String(e));
     if (iface === IF.CDS) this.cds = handlers;
     let p;
-    try { p = this.signals.watch(iface, '1', handlers, this.log); } catch (e) { p = Promise.reject(e); }
+    const observed = {};
+    Object.keys(handlers).forEach(field => {
+      observed[field] = (value, method) => {
+        const d = this.diagnostics;
+        if (!d || d.state !== 'recording') return handlers[field](value);
+        const event = d.received(iface, field, value, method);
+        if (iface === IF.PEDAL) d.pedalShared = true;
+        d.current = event;
+        try { handlers[field](value); } finally { d.current = null; d.record(event); }
+      };
+    });
+    try { p = this.signals.watch(iface, '1', observed, this.log); } catch (e) { p = Promise.reject(e); }
     Promise.resolve(p).then(w => {
       if (!w) return;
+      (this.watchStatus || (this.watchStatus = {}))[iface] = w;
       if (w.error) {
         if (n < 3 || n % 10 === 0) this.log.warn('tomwrks: ' + iface + ' nicht verfügbar' + (n ? ' (Versuch ' + (n + 1) + ')' : '') + ': ' + w.error);
         try { if (w.shutdown) w.shutdown(); } catch (e) { /* egal */ }   // halb eingerichtetes Abo nicht stehen lassen
@@ -237,7 +252,7 @@ class VehicleFeed extends EventEmitter {
       this.watches.push(w);
       if (iface === IF.CDS) this.cdsWatch = w;
       this.log.info('tomwrks: ' + iface + ' abonniert' + (n ? ' (Versuch ' + (n + 1) + ')' : ''));
-    }).catch(e => { this.log.warn('tomwrks: watch ' + iface + ' fehlgeschlagen: ' + (e && e.message)); again(); });
+    }).catch(e => { (this.watchStatus || (this.watchStatus = {}))[iface] = {error: String(e)}; this.log.warn('tomwrks: watch ' + iface + ' fehlgeschlagen: ' + (e && e.message)); again(); });
   }
 
   // Abo der Drehzahl steht, liefert aber nie etwas (Dienst beim Abonnieren noch nicht bereit): neu abonnieren
@@ -269,7 +284,8 @@ class VehicleFeed extends EventEmitter {
   fresh(key) { return Clock.now() - this.v[key + 'At'] < FRESH_MS; }
 
   /** Tempo jetzt (km/h) – unabhängig von der Drehzahl: beim Segeln (Motor aus) kommen keine Drehzahl-Meldungen. */
-  speed() { return Clock.now() - this.v.speedAt < SPEED_FRESH_MS ? this.v.speed : 0; }
+  speedFresh() { return Clock.now() - this.v.speedAt < SPEED_FRESH_MS; }
+  speed() { return this.speedFresh() ? this.v.speed : 0; }
 
   _sample() {
     const cfg = this.getCfg();

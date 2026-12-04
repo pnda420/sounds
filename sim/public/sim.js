@@ -23,6 +23,7 @@ function onMessage(m) {
   if (m.veh) { veh = m.veh; showVeh(); }
   if (m.hello) { hello = m.hello.spec; $('title').textContent = hello.title + ' ' + hello.version; buildSettings(); buildBar(); }
   if (m.hidden) { hidden = m.hidden; buildBar(); }
+  if (m.tripMenu) showTrip(m.tripMenu);
   if (m.settings) { values = m.settings; showSettings(); }
   if (m.car) { car = m.car; $('rate').value = String(m.rateMs); showCar(); }
   if (m.am) { overlay = m.am.overlay; levels(); }
@@ -79,6 +80,20 @@ function buildBar() {
 $('tab').onclick = () => send({ tab: 1 });
 
 // ---- Einstellungen (aus app.json) ---------------------------------------------------------------------------------
+$('openTrip').onclick = () => send({click:'OPEN_LOGFAHRT'});
+function showTrip(menu) {
+  const panel = $('tripMenu');
+  panel.hidden = !menu.visible;
+  if (!menu.visible) return;
+  panel.textContent = '';
+  Object.entries(menu.rows).concat([['TRIP_PREV','Vorherige Seite'],['TRIP_NEXT','Nächste Seite'],['TRIP_BACK','Zurück']])
+    .filter(pair => pair[1].trim()).forEach(([id,label]) => {
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.onclick = () => send({click:id});
+      panel.append(button);
+    });
+}
 const inputs = {};
 function buildSettings() {
   const box = $('settings'), groups = {};
