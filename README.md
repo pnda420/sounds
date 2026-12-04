@@ -19,6 +19,8 @@ TomWrks Sound erzeugt live einen Motorsound und spielt ihn über die Fahrzeuglau
 (Last), Geschwindigkeit, Fahrmodus und **Gang**. Gibst du Gas, wird der Sound voller; beim Gleiten bleibt er dezent, im
 Schub blubbert er leise aus.
 
+**Neu in 1.5.0:** Logfahrt & Vehicle Diagnostics (siehe „Logfahrt mit iDrive 7“).
+
 **Neu in 1.4.0** (Details, Grenzen und Testplan: [docs/TECHNIK.md](docs/TECHNIK.md)):
 
 - **Realistischerer Klang:** Zusätzlich zum Impulsmodell spielen die echten Motorordnungen mit, phasenstarr zur
@@ -147,8 +149,8 @@ sonst spielen zwei Motorsounds über denselben Audiokanal – die andere in den 
 
 | Komponente | Version |
 |---|---|
-| TomWrks Sound (App) | 1.4.0 |
-| TomWrks Sound Audio (Tool) | 1.4.0 |
+| TomWrks Sound (App) | 1.5.0 |
+| TomWrks Sound Audio (Tool) | 1.5.0 |
 
 Nur für **iDrive 7** (`"mguHmi": ["ID7"]`). Neu und im Auto noch nicht bestätigt sind Gangsignal, Schalteffekt, das
 B58-Profil und alles aus 1.4.0 (Testplan in [docs/TECHNIK.md](docs/TECHNIK.md#9-testplan)) – Tonweg und Dienst stammen im Kern aus Sound Drive.
