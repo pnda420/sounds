@@ -31,6 +31,8 @@ jobs:
       - run: node kit/tools/test_runtime.js
       - run: node kit/tools/test_tomwrks_route.js
       - run: node kit/tools/test_tomwrks_bank.js
+      - run: node kit/tools/test_logfahrt.js
+      - run: python3 kit/tools/test_logfahrt_inventory.py
       - run: node kit/tools/test_autostart.js
       - run: node kit/tools/test_tomwrks_chaos.js
       - run: python3 kit/tools/test_alsa_play.py

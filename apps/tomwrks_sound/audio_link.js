@@ -130,7 +130,9 @@ class AudioLink extends EventEmitter {
     const msg = { op: 'params', rpm: rpm, load: load, speed: speed, overrun: p.overrun };
     if (shift) msg.shift = shift;
     this.pendingShift = 0;
-    this.send(msg);
+    if (this.traceParams) this.traceParams(msg);
+    const sent = this.send(msg);
+    if (this.onParamsSent) this.onParamsSent(p, msg, sent);
   }
 
   /** Noch im Aufbau (App gerade gestartet)? */
@@ -157,6 +159,10 @@ class AudioLink extends EventEmitter {
     let m;
     try { m = JSON.parse(line); } catch (e) { return; }
     if (!m || typeof m !== 'object') return;
+    if (m.op === 'paramsObserved') {
+      if (this.onParamsObserved) this.onParamsObserved(m);
+      return;
+    }
     if (m.op === 'diag' && Array.isArray(m.lines)) {
       this.daemonDiag = m.lines.map(String);
       // Tonkanäle des Autos ins Log (nur in der Diagnose, je App-Start einmal)
@@ -174,6 +180,7 @@ class AudioLink extends EventEmitter {
       this.logDrops = u; this.logDropsAt = now;
     }
     this.daemonStatus = m;
+    if (this.onDiagnosticStatus) this.onDiagnosticStatus(m);
   }
 
   /** Lange Aufzählung (", "-getrennt) in Zeilen unter 230 Zeichen ins Log: Das QR-Log schneidet nach 300 ab. */

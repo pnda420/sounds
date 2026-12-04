@@ -73,10 +73,23 @@ const cv = {
 let targets = [], touchFn = null, tapFn = null, tabFn = null, taken = false, down = null;
 const clicks = {}, hidden = [], visFns = [];
 const guard = (fn) => Promise.resolve().then(fn).catch((e) => log.error(e));
+let tripVisible = false;
+const tripRows = {};
 const ctx = {
   log, settings, spec, signals, dataDir: DATA, app: Object.assign(new EventEmitter(), { startReason: 'SIMULATOR' }),
   canvas() { cv.cmds = []; cv.targets = []; return cv; },
   ui: {
+    open(name) {
+      tripVisible = name === 'LOGFAHRT';
+      visFns.forEach(fn => fn('LOGFAHRT', tripVisible));
+      say({tripMenu:{visible:tripVisible, rows:tripRows}});
+    },
+    text(name,value) {
+      if (/^TRIP_ROW/.test(name)) {
+        tripRows[name] = value;
+        say({tripMenu:{visible:tripVisible, rows:tripRows}});
+      }
+    },
     onClick: (n, fn) => { clicks[n] = fn; }, onVisible: (fn) => visFns.push(fn),
     image: (n, c) => { targets = c.targets; say({ frame: c.cmds }); }
   },

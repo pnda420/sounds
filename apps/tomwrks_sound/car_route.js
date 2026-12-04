@@ -554,6 +554,7 @@ class CarRoute {
   async _call(p, method, params, ms) {
     try {
       const r = await this.signals.call(p, method, params || {}, ms || CALL_MS);
+      if (this.onDiagnosticList && method.indexOf('getListMain') === 0) this.onDiagnosticList(method, r);
       this.unavail = 0;
       return r;
     } catch (e) {

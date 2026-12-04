@@ -49,6 +49,17 @@ with tempfile.TemporaryDirectory() as d:
     cat = os.path.join(d, 'someip-interfaces.json')
     with open(cat, 'w') as f:
         json.dump(catalog, f)
+    extra_spec = {'signals': {}}
+    unit = 'de.bmw.powertrain.Bench'
+    with open(cat, 'w') as f:
+        json.dump({'instances': {}, 'instanceIDs': {unit: {'1': 42}}, 'interfaces': {
+            unit: {'fields': {'newWheelSpeed': {'notifier': {}}, 'setEngineMode': {'setter': {}},
+                              'readTorque': {'getter': {}}}, 'methods': {'resetEngine': {}}}}}, f)
+    build.add_vehicle_notifiers(extra_spec, cat)
+    ok(extra_spec['signals'] == {unit: {'_optional': 'Logfahrt', 'newWheelSpeed': 's'}},
+       'new catalog telemetry: only notifier access; no setter, getter or method')
+    with open(cat, 'w') as f:
+        json.dump(catalog, f)
     m = build.manifest_for(json.loads(json.dumps(spec)))
     platform = json.dumps({k: m['proxies'][k] for k in build.PLATFORM_PROXIES})
     missing = build.fit_to_unit(m, spec, cat)

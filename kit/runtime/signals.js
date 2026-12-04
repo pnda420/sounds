@@ -16,6 +16,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const readFile = require('util').promisify(fs.readFile);
 
 let someip = null;
 try { someip = require('someip'); } catch (e) { /* host preview / not installed */ }
@@ -61,6 +62,16 @@ function loadConfig(iface) {
     throw new Error('no SOME/IP config for ' + iface + ' (add it to app.json "signals")');
 }
 
+async function readConfig(iface) {
+    const file = iface.replace(/\./g, '_') + '.json';
+    let reason;
+    for (const dir of DIRS) {
+        try { return JSON.parse(await readFile(path.join(dir, file), 'utf8')); }
+        catch (e) { if (e.code !== 'ENOENT') reason = e; }
+    }
+    throw reason || new Error('no SOME/IP config for ' + iface);
+}
+
 /**
  * Build a proxy and subscribe to fields. handlers = { fieldName: fn(value) }.
  * Also does an initial getValue() for fields that have a getter, so values
@@ -69,17 +80,17 @@ function loadConfig(iface) {
  * fields a car may not notify (BMW's x_call only ever reads TPMS, it never subscribes).
  */
 async function watch(iface, instance, handlers, log, opts) {
-    const res = { iface, available: false, proxy: null, error: null, shutdown: () => Promise.resolve() };
+    const res = { iface, available: false, proxy: null, error: null, fieldErrors: {}, shutdown: () => Promise.resolve() };
     if (!someip) { res.error = 'someip native module not available'; return res; }
     try {
-        const cfg = loadConfig(iface);
+        const cfg = (opts && opts.config) || loadConfig(iface);
         const p = await nativeTick(() => someip.buildProxy(cfg, String(instance)).then((px) => px.init().then(() => px)));
         res.proxy = p;
         res.shutdown = () => Promise.resolve().then(() => p.shutdown && p.shutdown()).catch(() => {});
         const fields = Object.keys(handlers || {});
-        const fetchAll = () => fields.forEach((f) => {
+        const fetchAll = () => !(opts && opts.notificationsOnly) && fields.forEach((f) => {
             if (cfg.fields && cfg.fields[f] && cfg.fields[f].getter) {
-                p.getValue(f, 3000).then((v) => handlers[f](v)).catch(() => {});
+                p.getValue(f, 3000).then((v) => handlers[f](v, 'getter')).catch(() => {});
             }
         });
         await nativeTick(() => {
@@ -87,8 +98,9 @@ async function watch(iface, instance, handlers, log, opts) {
         });
         for (const f of fields) {
             try {
-                await nativeTick(() => p.subscribe({ name: f, onReceive: (v) => { try { handlers[f](v); } catch (e) { if (log) log.warn(iface + '.' + f + ': ' + e); } } }));
+                await nativeTick(() => p.subscribe({ name: f, onReceive: (v) => { try { handlers[f](v, 'notification'); } catch (e) { if (log) log.warn(iface + '.' + f + ': ' + e); } } }));
             } catch (e) {
+                res.fieldErrors[f] = String(e);
                 if (log) log.warn('subscribe ' + iface + '.' + f + ': ' + e);
             }
         }
@@ -134,4 +146,4 @@ function onAvailable(p, fn) {
         .then(() => { if (p.isAvailable && p.isAvailable()) fn(true); });
 }
 
-module.exports = { watch, proxy, call, set, on, onAvailable, loadConfig, hasNative: () => !!someip };
+module.exports = { watch, proxy, call, set, on, onAvailable, loadConfig, readConfig, hasNative: () => !!someip };

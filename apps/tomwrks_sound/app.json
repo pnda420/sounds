@@ -10,8 +10,15 @@
     "ID7"
   ],
   "autostart": true,
+  "vehicleDiagnostics": true,
+  "maxDiskUsage": 134217728,
   "requires": {
     "tomwrks-audiod": "1.4.0"
+  },
+  "diagnosticCandidates": {
+    "de.bmw.infotainment.vehicle.CDS": ["statusEngineTemperature"],
+    "de.bmw.infotainment.vehicle.CDS2": ["statusLongitudinalAccelerationMassCenter", "statusLateralAccelerationMassCenter"],
+    "de.bmw.infrastructure.VehicleCondition": ["VehicleCondition"]
   },
   "signals": {
     "de.bmw.infotainment.vehicle.CDS": {
@@ -63,6 +70,24 @@
         ["BTN_TEST", "Testsound"],
         ["BTN_DIAG", "Audio-Diagnose"],
         ["BTN_SETTINGS", "Einstellungen"]
+      ]
+    },
+    {
+      "name": "SETTINGS",
+      "kind": "menu",
+      "title": "Settings",
+      "settings": true,
+      "items": [["button", "OPEN_LOGFAHRT", "Logfahrt & Vehicle Diagnostics"]]
+    },
+    {
+      "name": "LOGFAHRT",
+      "kind": "menu",
+      "title": "Logfahrt & Vehicle Diagnostics",
+      "items": [
+        ["button", "TRIP_ROW0", "Neue Logfahrt starten"],
+        ["button", "TRIP_ROW1"], ["button", "TRIP_ROW2"], ["button", "TRIP_ROW3"], ["button", "TRIP_ROW4"],
+        ["button", "TRIP_PREV", "Vorherige Seite"], ["button", "TRIP_NEXT", "Nächste Seite"],
+        ["button", "TRIP_BACK", "Zurück"]
       ]
     }
   ],
