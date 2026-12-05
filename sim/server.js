@@ -131,7 +131,8 @@ function onDaemon(m) { if (m.pcm && master && master.writableLength < BUSY) mast
 
 // ---- Fahrzeug -----------------------------------------------------------------------------------------------------
 const veh = new Vehicle();
-const car = { knob: 25, music: 'none', phone: false };
+// Standard-Audio-Modus seit 1.6.0 ist Media (Motorsound in der CarPlay-Musik): der Simulator startet darum mit CarPlay
+const car = { knob: 25, music: 'carplay', phone: false };
 let rateMs = 50, sentSig = {}, lastT = Date.now(), lastSig = 0, lastState = 0;
 const CDS = 'de.bmw.infotainment.vehicle.CDS', V2 = 'de.bmw.infotainment.vehicle.Vehicle2', FES = 'de.bmw.infotainment.drivingexcitement.FES',
   PEDAL = 'de.bmw.powertrain.AcceleratorPedal', VI = 'de.bmw.infrastructure.VehicleInformation';

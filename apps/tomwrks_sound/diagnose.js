@@ -6,7 +6,7 @@
  *   build({ connected, waiting, why, ds, version, outdated, rpm, rpmAge, src, speed, enabled, volume, route, marks }) ->
  *     { state, text, cards: [{ state, title, value, hint }] }       state: 'ok' | 'wait' | 'bad'
  *
- * route: { label, state, conn, needsAm, error, mixing, held, vol, compStep, compDb, points }
+ * route: { label, state, conn, needsAm, error, mixing, held, vol, compStep, compDb, points, mode, status, ok }
  */
 
 const DROPS_BAD = 20;      // so viele Aussetzer seit dem Start des Dienstes fallen auf
@@ -37,7 +37,12 @@ function car(s) {
 
 function way(s) {
   const r = s.route, c = { state: 'ok', title: 'Tonweg', value: '', hint: '' };
-  if (r.mixing) c.value = r.label + ' (ohne Pause)';
+  if (r.mixing) {
+    // Media-Weg (1.6.0): nur aus Beobachtetem – läuft Wiedergabe im Musikstrom?
+    if (r.status === 'fehler') { c.state = 'bad'; c.value = r.label + ': Fehler'; c.hint = 'Audio-Modus Overlay wählen; Details in den technischen Zeilen'; }
+    else if (r.status === 'wartet') { c.state = 'wait'; c.value = 'Media wartet auf CarPlay-/Android-Auto-Wiedergabe'; c.hint = 'Ohne Musik: Audio-Modus „Automatisch“ oder „Overlay“'; }
+    else c.value = r.label + ': aktiv, Stereo (ohne Pause)';
+  }
   else if (r.held) { c.value = 'macht gerade der Musik Platz'; c.state = 'wait'; }
   else if (r.skipped) { c.value = 'aus bei Radio, Bluetooth, USB'; c.hint = 'so eingestellt (Einstellungen)'; }
   else if (!r.needsAm) c.value = r.label;
@@ -46,7 +51,7 @@ function way(s) {
   else if (r.state === 'Fehler') {
     c.state = 'bad';
     if (/E_NOT_POSSIBLE/.test(r.error || '')) { c.state = 'wait'; c.value = 'Auto gibt den Kanal gerade nicht frei'; c.hint = 'Ansage, Telefon oder Ton aus – kommt von selbst wieder'; }
-    else if (/E_UNKNOWN/.test(r.error || '')) { c.value = 'Auto kennt diesen Weg nicht'; c.hint = 'Einstellungen > Experten > Tonweg auf „Automatisch“'; }
+    else if (/E_UNKNOWN/.test(r.error || '')) { c.value = 'Auto kennt diesen Weg nicht'; c.hint = 'Einstellungen > Audio-Modus auf „Media“ oder „Automatisch“'; }
     else { c.value = r.error || 'nicht verbunden'; c.hint = 'Head Unit neu starten'; }
   } else { c.state = s.enabled ? 'wait' : 'ok'; c.value = s.enabled ? 'wartet auf den Motor' : 'aus (Sound ist stumm)'; }
   return c;

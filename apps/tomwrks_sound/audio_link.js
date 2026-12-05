@@ -5,8 +5,9 @@
  * darf die Tonkanäle des Autos nicht öffnen.
  *
  * Protokoll: eine JSON-Nachricht pro Zeile.
- *   App -> Dienst: hello, config {cfg}, params {rpm, load, speed, overrun, shift?}, test, diag
- *   (shift = Stärke 0..1, nur in der einen Nachricht beim Hochschalten unter Last)
+ *   App -> Dienst: hello, config {cfg}, params {rpm, load, speed, overrun, shift?, down?}, test, diag
+ *   (shift = Stärke 0..1, nur in der einen Nachricht beim Hochschalten unter Last, wenn die Drehzahl fällt;
+ *    down = 1 (Zwischengas beim Runterschalten im Schub) bzw. 0,5 (mit Gas), ebenfalls nur einmal; seit 1.6.0)
  *   Dienst -> App: status {error, backend, playing, underruns, ...}, diag {lines}
  * Zusätzlich schreibt der Dienst /tmp/tomwrks-audiod.json – daran erkennt die App, ob er überhaupt läuft.
  */
@@ -111,6 +112,13 @@ class AudioLink extends EventEmitter {
     this._tick();
   }
 
+  /** Runterschalten mit Zwischengas (im Schub: inSchub = true). Einmalig; Knaller dafür nur in passenden Profilen. */
+  downshift(inSchub) {
+    if (!this.latest) return;
+    this.pendingDown = inSchub ? 1 : 0.5;
+    this._tick();
+  }
+
   test() { return this.send({ op: 'test' }); }
   /** Resonanz-Suche (Sinus 40–400 Hz, -18 dBFS) starten oder abbrechen */
   sweep(on) { return this.send(on === false ? { op: 'sweep', stop: true } : { op: 'sweep' }); }
@@ -123,13 +131,14 @@ class AudioLink extends EventEmitter {
     if (!p || (now - p.at > STALE_MS && !(p.rpm < 100 && now - p.at < OFF_KEEP_MS))) return;
     const rpm = Math.round(p.rpm), load = Math.round(p.load * 1000) / 1000, speed = Math.round(p.speed * 10) / 10;
     // gerundet senden und Unverändertes nur als Keepalive alle 500 ms
-    const shift = this.pendingShift || 0;
-    const key = rpm + '|' + load + '|' + speed + '|' + (p.overrun ? 1 : 0) + '|' + shift;
-    if (!shift && key === this.lastKey && now - this.lastSend < 500) return;
+    const shift = this.pendingShift || 0, down = this.pendingDown || 0;
+    const key = rpm + '|' + load + '|' + speed + '|' + (p.overrun ? 1 : 0) + '|' + shift + '|' + down;
+    if (!shift && !down && key === this.lastKey && now - this.lastSend < 500) return;
     this.lastKey = key; this.lastSend = now;
     const msg = { op: 'params', rpm: rpm, load: load, speed: speed, overrun: p.overrun };
     if (shift) msg.shift = shift;
-    this.pendingShift = 0;
+    if (down) msg.down = down;
+    this.pendingShift = 0; this.pendingDown = 0;
     if (this.traceParams) this.traceParams(msg);
     const sent = this.send(msg);
     if (this.onParamsSent) this.onParamsSent(p, msg, sent);

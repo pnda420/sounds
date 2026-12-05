@@ -19,6 +19,26 @@ TomWrks Sound erzeugt live einen Motorsound und spielt ihn über die Fahrzeuglau
 (Last), Geschwindigkeit, Fahrmodus und **Gang**. Gibst du Gas, wird der Sound voller; beim Gleiten bleibt er dezent, im
 Schub blubbert er leise aus.
 
+**Neu in 1.6.0** – ausgewertet aus einer echten Logfahrt im 420i G26 ([docs/LOG_ANALYSIS.md](docs/LOG_ANALYSIS.md)):
+
+- **Audio-Modus Media (neuer Standard):** Der Motorsound läuft in **Stereo** im CarPlay- bzw. Android-Auto-Musikstrom über alle
+  Lautsprecher, ohne die Musik abzusenken oder zu unterbrechen. **Overlay** (mono, Mitten-Lautsprecher) und **Automatisch**
+  (Media bei Musik, sonst Overlay) bleiben wählbar. Ehrliche Statusanzeige: „aktiv“, „wartet“, „verbindet“, „verbunden“
+  nur, wenn das Auto es bestätigt. Details: [docs/AUDIO_ROUTING.md](docs/AUDIO_ROUTING.md).
+- **Schneller und feiner:** Die Drehzahl kommt vom Auto nur mit 8,8 Hz. Neu wird sie mit der 50-Hz-Hinterachsdrehzahl
+  zwischen den Meldungen fortgeschrieben; Moment und Pedal lösen selbst Pakete aus (42 statt 8,8 Pakete/s).
+- **Gas weg sofort:** Das 50-Hz-Pedal-Flag erkennt Lupfen im Mittel 140 ms früher als das Motormoment; Antippen gilt nie
+  mehr als Schub.
+- **Schalteffekt zur richtigen Zeit:** Die Gangmeldung kommt ~0,7 s vor dem eigentlichen Gangwechsel; der Effekt setzt jetzt
+  ein, wenn die Drehzahl wirklich fällt. Neu: Knall beim Zwischengas im Schub (nur Profile mit Pops and Bangs).
+- **Weniger Verzögerung nach dem Start:** Aussetzer beim Öffnen des Kanals hielten den Vorlauf bisher für die ganze Fahrt
+  auf 200 ms; die Synthese wird nun vorab in der Kanal-Rate angelegt.
+- **Profile:** Power Four mit dezentem Lader (Pfeifen unter Last, Ablassen beim Lupfen, eigene Ordnungskarte); V8 Brutal
+  wieder von der 4. Ordnung geführt (oben dröhnte die 0,5.). Alle Profile: [docs/SOUND_PROFILES.md](docs/SOUND_PROFILES.md).
+- **Dokumentation:** [Architektur](docs/ARCHITECTURE.md) · [Fahrzeugsignale](docs/VEHICLE_SIGNALS.md) ·
+  [Audio-Routing](docs/AUDIO_ROUTING.md) · [Soundprofile](docs/SOUND_PROFILES.md) · [Logfahrt-Analyse](docs/LOG_ANALYSIS.md) ·
+  [Leitfaden für Entwickler/KI](docs/AI_DEVELOPER_GUIDE.md).
+
 **Neu in 1.5.0:** Logfahrt & Vehicle Diagnostics (siehe „Logfahrt mit iDrive 7“).
 
 **Neu in 1.4.0** (Details, Grenzen und Testplan: [docs/TECHNIK.md](docs/TECHNIK.md)):
@@ -76,7 +96,7 @@ Der Rest ist das, was Sound Drive schon konnte:
 
 | Profil | Charakter |
 |---|---|
-| **Power Four** (Standard) | Kräftiger Vierzylinder, auf das schmale Drehzahlband eines Diesels abgestimmt. |
+| **Power Four** (Standard) | Kräftiger Vierzylinder mit dezentem Lader: satt, zischt beim Lupfen. |
 | **Supra** | Reihensechser: seidig und rauchig, dreht frei hoch. |
 | **B58** | BMW-Reihensechser 3.0 Turbo: rau, bassig, pfeift leise, knallt gelegentlich im Schub. |
 | **B58 Brutal** | Offene Anlage: heiser, Lader-Pfeifen, Knaller im Schub und beim Schalten, scheppernder Bass. |
@@ -107,7 +127,8 @@ Teillast): [B58](docs/audio/tomwrks_b58_24k.wav) · [B58 Brutal](docs/audio/tomw
 
 - **Neu in 1.4.0:** iDrive-Controller bedient die Seite und Klapperfrequenz (Gruppe „Auto und Musik“), Resonanz-Suche
   (Experten), Tonweg „Active-Sound-Kanal (experimentell)“
-- **Erste Seite:** Sound aktiv, Profil, Lautstärke, Maximale Lautstärke, Bass, Boxenschutz, Turbo-Sound, Pops and Bangs,
+- **Neu in 1.6.0:** **Audio-Modus** (Media / Overlay / Automatisch) auf der ersten Seite; einmalig auf Media umgestellt
+- **Erste Seite:** Sound aktiv, Profil, Audio-Modus, Lautstärke, Maximale Lautstärke, Bass, Boxenschutz, Turbo-Sound, Pops and Bangs,
   Unterbrechung beim Hochschalten, Startsound, stumm im Stand, leiser bei Telefon/Ansagen
 - **Auto und Musik**, **Motor anpassen**, **Experten:** alles Übrige
 - Alle Klang-Einstellungen wirken sofort, auch während der Fahrt (Tests: `test_autostart.js`, `test_tomwrks_route.js`)
@@ -122,14 +143,23 @@ auf dem Head Unit) den Sound und schreibt ihn über ALSA in einen Audiokanal des
 Fahrzeugdaten, schickt sie über einen Unix-Socket an den Dienst und bittet den GENIVI-Audiomanager, den Kanal mit den
 Lautsprechern zu verbinden – nur solange Ton gebraucht wird.
 
-Der Overlay-Weg ist mono und klingt hörbar über den Mitten-Lautsprecher im Armaturenbrett. Er bekommt darum
-automatisch einen strengeren Tiefton-Schutz. Der Weg über CarPlay- bzw. Android-Auto-Musik ist stereo; Knaller und
-Lader liegen dort leicht seitlich. Vorn und hinten getrennt ansteuern kann eine App auf dem MGU nicht: Das macht der
+**Audio-Modi (Einstellung „Audio-Modus“):**
+
+| Modus | Weg | Klang | Einschränkung |
+|---|---|---|---|
+| **Media** (Standard) | in die laufende CarPlay-/Android-Auto-Musik gemischt, ohne Audiomanager | Stereo 48 kHz, alle Lautsprecher, Knopf regelt Musik + Motor | nur hörbar, solange CarPlay/Android Auto spielt („Media wartet“) |
+| **Overlay** | Quelle 1048 → MediaSink_Front | mono, Mitten-Lautsprecher, wie eine Durchsage | Auto senkt die Musik ab |
+| **Automatisch** | Media bei Musik, sonst Overlay | wie jeweils | — |
+
+Der Overlay-Weg bekommt automatisch einen strengeren Tiefton-Schutz. Im Media-Weg liegen Knaller und Lader leicht seitlich.
+Einen eigenen, immer verfügbaren Stereo-Medienweg hat der G26 nicht (die Quelle „ActiveSoundMedia“ fehlt dort, siehe
+[docs/AUDIO_ROUTING.md](docs/AUDIO_ROUTING.md)). Vorn und hinten getrennt ansteuern kann eine App auf dem MGU nicht: Das macht der
 Verstärker über AVB, und das bleibt unangetastet.
 
-Der Gang kommt aus `VehicleInformation.statusGearboxDrive`, ersatzweise aus `DataPowerTrain2.statusGearSelectionDrive`.
-Beide sind in der `app.json` als `_optional` eingetragen: Fehlen sie im Auto, läuft die App wie sonst, nur ohne
-Ganganzeige und ohne Schalteffekt.
+Der Gang kommt aus `VehicleInformation.statusGearboxDrive`, ersatzweise aus `DataPowerTrain2.statusGearSelectionDrive`
+(im G26 liefert nur Letzteres). Seit 1.6.0 kommt `Powertrain.WheelMomentDrive4` (50 Hz: Hinterachse, Schalt- und
+Pedal-Flag) dazu. Alle sind in der `app.json` als `_optional` eingetragen: Fehlen sie im Auto, läuft die App wie sonst.
+Alle Signale mit Raten: [docs/VEHICLE_SIGNALS.md](docs/VEHICLE_SIGNALS.md).
 
 ---
 
@@ -149,11 +179,20 @@ sonst spielen zwei Motorsounds über denselben Audiokanal – die andere in den 
 
 | Komponente | Version |
 |---|---|
-| TomWrks Sound (App) | 1.5.0 |
-| TomWrks Sound Audio (Tool) | 1.5.0 |
+| TomWrks Sound (App) | 1.6.0 |
+| TomWrks Sound Audio (Tool) | 1.6.0 |
 
-Nur für **iDrive 7** (`"mguHmi": ["ID7"]`). Neu und im Auto noch nicht bestätigt sind Gangsignal, Schalteffekt, das
-B58-Profil und alles aus 1.4.0 (Testplan in [docs/TECHNIK.md](docs/TECHNIK.md#9-testplan)) – Tonweg und Dienst stammen im Kern aus Sound Drive.
+App und Tool immer gemeinsam aktualisieren (die App zeigt sonst „veraltet“). Rückweg: im Store 1.5.0 installieren bzw.
+Git-Tag `backup/vor-1.6.0`.
+
+Nur für **iDrive 7** (`"mguHmi": ["ID7"]`). **Bestätigungsstand 1.6.0:** am PC getestet (alle automatischen Tests, Simulator);
+die Fahrzeugdaten-Verbesserungen sind gegen die echte Logfahrt nachgespielt (`kit/tools/tomwrks_replay.js`); **im Auto noch
+nicht bestätigt** sind der Media-Weg als Standard im G26, das neue Schalteffekt-Timing und die Profiländerungen
+(Prüfplan: [docs/AUDIO_ROUTING.md](docs/AUDIO_ROUTING.md#prüfplan-im-auto), ältere Punkte: [docs/TECHNIK.md](docs/TECHNIK.md#9-testplan)).
+
+**Bekannte Einschränkungen:** Media klingt nur, solange CarPlay/Android Auto Wiedergabe hat (sonst Automatisch oder Overlay
+wählen) · Fahrmodus kommt im G26 nicht an (Sound wie Comfort) · vorn/hinten nicht getrennt ansteuerbar · Lautsprecher-Latenz
+nicht gemessen.
 
 ---
 
@@ -163,6 +202,8 @@ B58-Profil und alles aus 1.4.0 (Testplan in [docs/TECHNIK.md](docs/TECHNIK.md#9-
 |---|---|
 | `apps/tomwrks_sound/` | App: `main.js`, `ui.js`, `car_route.js` (Tonweg), `audio_link.js` (zum Dienst), `vehicle_feed.js` (Fahrzeugdaten, Gang, Schaltererkennung), `diagnose.js` |
 | `tools/tomwrks-audiod/` | Audio-Dienst: Klang (`synth.js`, `profiles.js`), Aufnahme-Bank (`bank.js`), Takt (`engine.js`), Ausgabe und Mischen (`alsa_play.py`) |
+| `docs/AI_DEVELOPER_GUIDE.md` | **Zuerst lesen:** Ziel, Dateien, Signale, Routing, Entscheidungen, Tabus, Testvorgehen |
+| `docs/ARCHITECTURE.md`, `docs/AUDIO_ROUTING.md`, `docs/VEHICLE_SIGNALS.md`, `docs/SOUND_PROFILES.md`, `docs/LOG_ANALYSIS.md` | Architektur, Tonwege mit IDs, Signale mit Raten, Profile, Auswertung der Logfahrt |
 | `docs/TECHNIK.md` | Technik 1.4.0: Tonwege und Grenzen des MGU, Klappern, Bedienung, Testplan PC/Auto, Änderungsprotokoll |
 | `kit/runtime/` | Laufzeit des Kits (Bildschirm, Signale, Einstellungen), wird in jede App gepackt |
 | `kit/tools/` | `build.py` (baut die App auf dem Head Unit), Tests und Klang-Werkzeuge |
@@ -175,6 +216,8 @@ node kit/tools/test_quick.js          # kurz, unter 15 s
 node kit/tools/test_quick.js --full   # alles samt Dauertests (einige Minuten)
 node kit/tools/tomwrks_calibrate.js b58 --wav docs/audio --rate 24000   # Hörprobe schreiben
 node kit/tools/tomwrks_orders.js b58 --rpm 1500,3000,5000 --load 0.05,1   # Motorordnungen, Pegel, Crest
+node kit/tools/test_runtime.js        # Kit (Bildschirm, Controller)
+node kit/tools/tomwrks_replay.js logfiles/<Logfahrt>   # echte Logfahrt durch die Fahrzeugdaten-Verarbeitung schicken
 python3 kit/tools/tomwrks_bank.py <aufnahmen> <ziel> --profile b58         # Aufnahme-Bank bauen
 ```
 

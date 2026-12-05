@@ -29,7 +29,7 @@ const Logfahrt = require('./logfahrt');
 const Diagnose = require('./diagnose');
 const Clock = require('./clock');
 
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 // eigener Reiter "Sound" neben "Settings" im Kopf des Kits (führt aus den Einstellungen zurück)
 const TAB_INFO = { tabs: ['Sound'], sel: 0, badges: [] };
 // Audiomanager-Verbindung: Sie braucht im Auto ~6 s, bis sie hörbar ist (CS_CONNECTED). Darum wird sie schon beim
@@ -40,7 +40,7 @@ const BMW_SHOW_MS = 1800;      // so lange bleibt das Fenster für BMWs Lautstä
 const WAKE_GAP_MS = 300000;    // so lange ohne Fahrzeugdaten = das Auto hat geschlafen
 const DEFAULTS = {
   enabled: true, profile: Profiles.DEFAULT, volume: 80, loud: 1, bass: 0, protect: 1, turboOn: true, popsOn: true, dsgOn: true, shiftEffect: true, startSound: true,
-  muteParked: false, duck: true, knobMusic: true, radio: true, knobComp: 0, followMode: true, narrow: false, speedVol: 4, predictMs: 120, loadSource: 'auto', route: 'auto', knobCal: 'off',
+  muteParked: false, duck: true, knobMusic: true, radio: true, knobComp: 0, followMode: true, narrow: false, speedVol: 4, predictMs: 120, loadSource: 'auto', route: CarRoute.DEFAULT_MODE, knobCal: 'off',
   bmwVolume: true, maxTorque: 300, carIdle: 700, carRedline: 6500, notchHz: 0, ctrlPage: true, resoTest: 'off',
   cuCyl: 6, cuDisp: 3, cuMaxRpm: 6500, cuBoomHz: 66, cuBoomDb: 8, cuDrive: 2, cuRasp: 30, cuBark: 100, cuOpen: 70, cuTurbo: 50, cuWhistle: 2600, cuBackfire: 50, cuRattle: 50
 };
@@ -94,7 +94,7 @@ function startCore(host) {
       carIdle: feedCfg.carIdle,
       carRedline: num(g('carRedline'), DEFAULTS.carRedline),
       notchHz: num(g('notchHz'), 0),
-      route: CarRoute.setting(String(g('route'))) ? String(g('route')) : 'auto',
+      route: CarRoute.setting(String(g('route'))) ? String(g('route')) : CarRoute.DEFAULT_MODE,
       device: 'auto',
       duck: false,
       mode: bool(g('followMode')) ? driveMode : null,
@@ -115,7 +115,7 @@ function startCore(host) {
     // Gerät für den Dienst: SmartX-Kanal des Tonwegs
     const rt = CarRoute.route(effRoute);
     // der Dienst soll beobachten, ob in CarPlay / Android Auto gerade Musik läuft
-    synthCfgCache.mixProbe = synthCfgCache.route === 'auto' ? CarRoute.MIX_CHANNELS : [];
+    synthCfgCache.mixProbe = synthCfgCache.route === 'auto' || synthCfgCache.route === 'media' ? CarRoute.MIX_CHANNELS : [];
     synthCfgCache.device = rt.device;
     synthCfgCache.steady = String(g('knobCal')) === 'on' && feed.speed() < 1;
     uiCfg = { muteParked: bool(g('muteParked')), duck: bool(g('duck')), wide: !bool(g('narrow')), knobMusic: bool(g('knobMusic')), radio: bool(g('radio')), knobComp: num(g('knobComp'), 0), cal: String(g('knobCal')) };
@@ -171,7 +171,10 @@ function startCore(host) {
   });
 
   // Hochschalten unter Last (Gang + Last aus vehicle_feed.js): der Dienst spielt den Schalteffekt
+  // (seit 1.6.0 erst, wenn die Drehzahl wirklich fällt – die Gangmeldung kommt ~0,7 s vorher, siehe vehicle_feed.js)
   feed.on('shift', e => { if (bool(setting(settings, 'shiftEffect')) || bool(setting(settings, 'dsgOn'))) link.shift(e.strength); });
+  // Runterschalten mit Zwischengas: in Profilen mit Fehlzündungen ein Knall (nur mit "Pops and Bangs")
+  feed.on('downshift', e => { if (bool(setting(settings, 'popsOn'))) link.downshift(e.overrun === true); });
 
   // Fahrmodus: Sound wird in Eco dezenter, in Sport aggressiver (Einstellung "Sound folgt dem Fahrmodus")
   feed.on('mode', m => { driveMode = m; log.info('tomwrks: Fahrmodus ' + m); pushCfg(); });
@@ -299,7 +302,7 @@ let audioCache = { key: '', val: null };
 function audioStatus(c) {
   const l = c.link, ds = l.connected ? l.daemonStatus : null, r = c.route.short(), old = outdated(l);
   const svc = !l.connected ? (l.waiting() ? 'verbinde …' : l.why()) : !ds ? 'verbunden' : ds.error ? ds.error : ds.opening ? 'öffnet Kanal' : ds.playing ? 'spielt' : 'bereit';
-  const ok = l.connected && !(ds && ds.error) && (!c.route.needsAm() || /^(verbunden|aus|Pause)/.test(c.route.state));
+  const ok = l.connected && !(ds && ds.error) && c.route.ok();
   const hz = ds && ds.sweepHz ? ds.sweepHz : 0;
   const key = svc + '|' + ok + '|' + r + '|' + old + '|' + hz;
   if (key !== audioCache.key) {

@@ -1,6 +1,6 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
-let ws = null, hello = null, values = {}, hidden = [], veh = null, car = { knob: 25, music: 'none', phone: false }, overlay = false;
+let ws = null, hello = null, values = {}, hidden = [], veh = null, car = { knob: 25, music: 'carplay', phone: false }, overlay = false;
 const send = (m) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
 
 // ---- Verbindung ---------------------------------------------------------------------------------------------------

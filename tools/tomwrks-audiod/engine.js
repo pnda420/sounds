@@ -46,7 +46,12 @@ const FB_LEAD_MAX = 200;
 // beim Start ergab das drei Aussetzer, bevor der Regler reagierte (Knarzen am Anfang).
 const FB_LEAD_START = 120;
 const FB_GAP_MS = 45;        // so viel Reserve über der längsten gemessenen Pause
+// Logfahrt 04.12.2026: 12 der 25 Aussetzer fielen in die erste Sekunde nach dem Öffnen des Kanals (Synthese wurde erst dann
+// auf 24 kHz umgebaut, Pause 174 ms). Sie hoben die Untergrenze auf 200 ms – und dort blieb der Vorlauf die restlichen
+// 10 Minuten (die Untergrenze sinkt nur alle 10 min). Seit 1.6.0: Aussetzer und lange Pausen in der Anlaufzeit heben nur
+// den Vorlauf (der danach alle 10 s um 10 ms sinkt), nicht die Untergrenze. Aussetzer mitten in der Fahrt wie bisher.
 const FB_FLOOR_MS = 600000;
+const FB_STARTUP_MS = 3000;  // Anlaufzeit nach dem Öffnen des Kanals
 const STALE_MS = 1500;       // ohne Daten -> ausblenden
 const IDLE_STOP_MS = Number(process.env.TOMWRKS_IDLE_STOP_MS) || 30000;  // so lange still -> Abspielprogramm beenden (gibt das Audiogerät frei); kurz = Neustart bei jedem Halt
 const MAX_CHUNK = 4096;
@@ -436,6 +441,10 @@ Engine.prototype.setDevice = function (d) {
   const dev = resolveSmartx(d), f = formatOf(dev);
   // Mono-Kanal (Overlay, spielt über den kleinen Lautsprecher in der Mitte): Mittenschutz. Stereo-Weg: Effekte leicht seitlich
   this.synth.configure({ center: f.ch === 1, stereo: f.ch === 2 });
+  // Synthese gleich in der Rate des Kanals anlegen, solange noch kein Ton läuft: bis 1.5 geschah das erst im ersten Takt
+  // nach dem Öffnen und hielt Node dort ~170 ms an (Aussetzer direkt beim Start)
+  const sr = RATE / Math.max(1, Math.round(RATE / (f.rate || RATE)));
+  if (this.synth.sr !== sr) this._rebuildSynth(sr);
   this.out = new Output(function () { self._changed(); }, this.log, { device: dev });
   this.out.underruns = old.underruns; this.out.xruns = old.xruns;
   old.stop(true);
@@ -630,7 +639,8 @@ Engine.prototype._tick = function () {
     if (this.fbLead == null) { this.fbLead = Math.max(FB_LEAD_MS, FB_LEAD_START); this.fbUnder = out.underruns || 0; this.fbCalm = now; }
     // lange Pause zwischen zwei Takten: Reserve schaffen, bevor sie beim nächsten Mal zum Aussetzer wird
     // (länger als der größte Vorlauf: ließe sich ohnehin nicht überbrücken)
-    if (gap <= FB_LEAD_MAX && gap + FB_GAP_MS > this.fbFloor && this.fbFloor < FB_LEAD_MAX) {
+    const startup = !!out.openedAt && now - out.openedAt < FB_STARTUP_MS;
+    if (!startup && gap <= FB_LEAD_MAX && gap + FB_GAP_MS > this.fbFloor && this.fbFloor < FB_LEAD_MAX) {
       this.fbFloor = Math.min(FB_LEAD_MAX, gap + FB_GAP_MS); this.fbFloorAt = now;
       if (this.fbLead < this.fbFloor) this.fbLead = this.fbFloor;
     }
@@ -639,7 +649,7 @@ Engine.prototype._tick = function () {
     if (under < this.fbUnder) this.fbUnder = under;
     if (under > this.fbUnder) {
       this.fbUnder = under; this.fbCalm = now;
-      this.fbFloor = Math.min(FB_LEAD_MAX, Math.max(this.fbFloor, this.fbLead + 20)); this.fbFloorAt = now;
+      if (!startup) { this.fbFloor = Math.min(FB_LEAD_MAX, Math.max(this.fbFloor, this.fbLead + 20)); this.fbFloorAt = now; }
       if (this.fbLead < FB_LEAD_MAX) { this.fbLead = Math.min(FB_LEAD_MAX, this.fbLead + 30); this.log('Aussetzer – Vorlauf jetzt ' + this.fbLead + ' ms'); }
     } else {
       if (this.fbFloor > FB_LEAD_MS && now - this.fbFloorAt > FB_FLOOR_MS) { this.fbFloor = Math.max(FB_LEAD_MS, this.fbFloor - 10); this.fbFloorAt = now; }
@@ -711,5 +721,5 @@ module.exports = {
   clock: clock,
   Engine: Engine, Output: Output, playerFor: playerFor, toPcm: toPcm, sweepAt: sweepAt, MIX_BASE: MIX_BASE, MixProbe: MixProbe, isMix: isMix, rings: rings, ringLine: ringLine,
   smartxEndpoints: smartxEndpoints, resolveSmartx: resolveSmartx, formatOf: formatOf, isSmartx: isSmartx,
-  FB_LEAD_MS: FB_LEAD_MS, FB_LEAD_START: FB_LEAD_START
+  FB_LEAD_MS: FB_LEAD_MS, FB_LEAD_START: FB_LEAD_START, FB_STARTUP_MS: FB_STARTUP_MS
 };

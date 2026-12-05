@@ -1,5 +1,9 @@
 # TomWrks Sound 1.4.0 – Technik, Grenzen, Testplan
 
+> **Stand 1.6.0:** Dieses Dokument beschreibt 1.4.0. Aktuell gelten [AI_DEVELOPER_GUIDE.md](AI_DEVELOPER_GUIDE.md),
+> [AUDIO_ROUTING.md](AUDIO_ROUTING.md) (Audio-Modi Media/Overlay/Automatisch; der Wert „media“ heißt jetzt Media-Weg,
+> der experimentelle Active-Sound-Kanal `activeSound`), [VEHICLE_SIGNALS.md](VEHICLE_SIGNALS.md) und [LOG_ANALYSIS.md](LOG_ANALYSIS.md).
+
 Dieses Dokument beschreibt die Überarbeitung 1.4.0 für den BMW 420i Gran Coupé (G26, 2021, iDrive 7 / MGU). Es geht um
 den Ist-Stand, um das, was auf dem MGU geht und was nicht, um alle Änderungen und darum, wie man sie prüft.
 Sicherungsstand vor der Überarbeitung: Git-Tag **`backup/vor-1.4.0`** (Version 1.2.0).
