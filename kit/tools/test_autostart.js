@@ -67,6 +67,9 @@ async function until(what, fn, ms) {
   // Einstellungen aus app.json, wie sie das Kit liefert
   const spec = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/tomwrks_sound/app.json'), 'utf8')), values = {};
   spec.settings.forEach((x) => { values[x.key] = x.default; });
+  // Standard seit 1.6.0 ist "media" (nur Medienweg). Dieser Ablauf prüft den Wechsel Overlay <-> Musik-Mix: "Automatisch"
+  assert.strictEqual(values.route, 'media');
+  values.route = 'auto';
   const subs = [];
   const settings = { schema: spec.settings, get: (k) => values[k], set(k, v) { values[k] = v; subs.forEach((fn) => fn(k, v)); }, onChange(fn) { subs.push(fn); } };
   await impl.background({ app, log, settings, signals, spec, dataDir: dir });

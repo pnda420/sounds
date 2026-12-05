@@ -209,6 +209,7 @@
     this.dsgT = -1; this.dsgAmt = 0; this.dsgPh = 0; this.dsgLp = 0; this.dsgLev = 0; this.dsgInc = 0;
     this.vBuf = new Float32Array(CR); this.dBuf = new Float32Array(CR);
     this.ePh = new Float64Array(8); this.eInc = new Float64Array(8); this.eLev = new Float64Array(8); this.eAmp = 0; this.eStep = 0; this.eNz = 0; this.eLp = 0; this.eLp2 = 0; this.eTr = 0; this.eTrInc = 0; this.eSw = 0;
+    this.downReq = 0;          // Runterschalten mit Zwischengas (App, seit 1.6.0): Knaller beim nächsten Steuertakt
     this.shiftT = -1; this.shiftAmt = 0; this.shiftG = 1;   // Schalteffekt: Zeit seit Beginn (-1 = aus), Stärke, aktuelle Pegelabsenkung
     this.rpm = 800; this.load = 0; this.speed = 0;
     this.gain = 0; this.vol = 0; this.amp = 0; this.ampStep = 0;
@@ -261,7 +262,7 @@
     this.rbL = new Float32Array(rn); this.rbR = new Float32Array(rn); this.rbM = rn - 1;
     this.dqV = new Float32Array(rn); this.dqI = new Int32Array(rn); this.dqH = 0; this.dqC = 0; this.li = 0;
     this.limG = 1; this.limC = LIM_CEIL; this.kLimA = 1 - Math.exp(-4 / this.laN); this.kLimR = 1 - Math.exp(-1 / (sr * LIM_REL));
-    this.fxPan = 0; this.dly = new Float32Array(64); this.dlyI = 0; this.shOrd = 1; this.kShOrd = k(0.025); this.lDyn = 0; this.kLDyn = k(0.18);
+    this.fxPan = 0; this.dly = new Float32Array(64); this.dlyI = 0; this.shOrd = 1; this.kShOrd = k(0.025); this.lDyn = 0; this.kLDyn = k(0.15); this.kLDynDn = k(0.09);
     this.st = { grMin: 1, clips: 0, peak: 0, blocks: 0, limited: 0 };
 
     this._setProfile(this.cfg.profile);
@@ -440,6 +441,8 @@
     var sh = finite(+p.shift, 0);
     if (sh > 0.05 && this.cfg.dsg && this.startT < 0 && this.gain > 0.5) { this.dsgT = 0; this.dsgAmt = 0.6 + 0.4 * clamp(sh, 0, 1); }
     if (sh > 0.05 && this.cfg.shiftEffect && this.startT < 0 && this.gain > 0.5) { this.shiftT = 0; this.shiftAmt = clamp(sh, 0, 1); }
+    var dn = finite(+p.down, 0);
+    if (dn > 0 && this.startT < 0) this.downReq = clamp(dn, 0, 1);
   };
 
   // Drehzahl jetzt: zwischen zwei Meldungen die Steigung fortschreiben (höchstens bis zur nächsten erwarteten), danach
@@ -514,7 +517,9 @@
     // Pegelkarte (wie die Kennfelder eines Active Sound Design): Spitzenpegel je Drehzahl und Last, statt eines Kompressors,
     // der alles gleich laut macht. Leerlauf und Rollen leise, Teillast zurückhaltend, Vollgas oben an der Decke des
     // Begrenzers; Schub leiser als Last, steigt mit der Drehzahl (Strömung). Dazu Tempo (Wind- und Abrollgeräusche).
-    this.lDyn += ((this.target.overrun ? 0 : clamp(this.load * 1.25, 0, 1)) - this.lDyn) * this.kLDyn;
+    // Pegelkarte folgt der Last: Gas weg schneller (~90 ms) als Gas geben (~150 ms) – beim Lupfen fällt ein echter Motor sofort ab
+    var lT = this.target.overrun ? 0 : clamp(this.load * 1.25, 0, 1);
+    this.lDyn += (lT - this.lDyn) * (lT < this.lDyn ? this.kLDynDn : this.kLDyn);
     var ld = smooth(this.lDyn), x13 = Math.pow(xr, 1.3);
     var mapDb = this.target.overrun ? MAP_BASE_DB + MAP_OVR_DB + 0.7 * MAP_RPM_DB * x13 : MAP_BASE_DB + MAP_LOAD_DB * ld + MAP_RPM_DB * x13;
     mapDb = Math.min(MAP_TOP_DB, mapDb) + c.speedVol * smooth(spd);
@@ -637,7 +642,10 @@
         if ((this.rand() * 0.5 + 0.5) < lam * dt) this._bang(bf, 0.5 + 0.5 * (this.rand() * 0.5 + 0.5));
       }
       if (shiftCutEnd && this.shiftAmt > 0.5 && x > 0.4 && (bf >= 0.9 || this.rand() > -0.3)) this._bang(bf, 0.75);     // Schalten: Knall am Ende der Unterbrechung
+      // Runterschalten mit Zwischengas im Schub (Ereignis der App): ein Knall, stärker mit heißem Abgas – kein Dauerfeuer
+      if (this.downReq > 0 && x > 0.22 && (over || this.downReq >= 1) && this.gain > 0.5) this._bang(bf, (0.35 + 0.35 * clamp(this.hotLoad * 2, 0, 1)) * this.downReq);
     }
+    this.downReq = 0;
     this.bfPrevOver = over;
     // Scheppern: Anteil der Bassverzerrung (mit Last stärker)
     var ratT = (p.rattle || 0) * c.rattlePct * (0.35 + 0.65 * Math.min(1, load * 1.3)) * (over ? 0.7 : 1) * this.shiftG;

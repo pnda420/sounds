@@ -100,18 +100,20 @@ test('Ablehnung und fehlendes SOME/IP werden als Fehler angezeigt, ohne zu werfe
 test('Experimenteller Active-Sound-Kanal: Quelle nach Namen, fehlt sie, nur Fehler (keine anderen Versuche)', async () => {
   const a = fakeAm();      // Liste ohne ActiveSoundMedia
   const r = new CarRoute(a.signals, quiet, null);
-  r.want('media', true); await r._step();
+  r.want('activeSound', true); await r._step();
   assert.strictEqual(r.state, 'Fehler');
+  assert.strictEqual(r.status(), 'nicht-verfuegbar');
+  assert.ok(!r.ok(), 'nie grün ohne Quelle');
   assert.ok(/ActiveSoundMedia gibt es in diesem Auto nicht/.test(r.short()), r.short());
   assert.ok(!a.am.calls.some((c) => /^connect /.test(c)), 'kein connect ohne Quelle');
   const b = fakeAm({ sources: [{ sourceID: 1048, name: 'OAPGenericOverlay' }, { sourceID: 1051, name: 'ActiveSoundMedia' }] });
   const r2 = new CarRoute(b.signals, quiet, null);
-  r2.want('media', true); await r2._step();
+  r2.want('activeSound', true); await r2._step();
   assert.strictEqual(r2.state, 'verbunden');
   assert.deepStrictEqual(b.am.conns.map((c) => [c.sourceID, c.sinkID]), [[1051, 1024]]);
-  assert.strictEqual(CarRoute.route('media').device, 'smartx:ActiveSoundMedia_CF_48_STEREO');
+  assert.strictEqual(CarRoute.route('activeSound').device, 'smartx:ActiveSoundMedia_CF_48_STEREO');
   assert.ok(r2.needsAm());
-  r2.want('media', false); await r2._step();
+  r2.want('activeSound', false); await r2._step();
   assert.strictEqual(b.am.conns.length, 0);
 });
 
@@ -199,7 +201,7 @@ test('Wege ohne Audiomanager machen keine Aufrufe', async () => {
   r.want('mixAndroid', true); await r._step();
   r.want('mixCarplay', true); await r._step();
   assert.strictEqual(am.calls.length, 0);
-  assert.ok(/In der CarPlay-Musik/.test(r.short()));
+  assert.ok(/Media \(CarPlay-Musik\)|Media wartet/.test(r.short()), r.short());
 });
 
 test('liegengebliebene eigene Verbindung desselben Boots wird beim Start getrennt', async () => {
@@ -333,7 +335,9 @@ test('keine Patscher, kein Mechanik-Klicken, kein Turbo- oder Ansaugrauschen, ke
   assert.ok(Profiles.list.every((p) => p.popRate === undefined && p.intake === undefined && p.bov === undefined));
   // Lader, Fehlzündungen und Scheppern gibt es nur in den dafür gedachten Profilen (alle anderen bleiben sauber)
   const fx = Profiles.list.filter((p) => p.turbo || p.backfire || p.rattle).map((p) => p.id);
-  assert.deepStrictEqual(fx, ['xtreme', 'b58', 'b58x', 'v8x', 'custom']);
+  assert.deepStrictEqual(fx, ['xtreme', 'turbo4', 'b58', 'b58x', 'v8x', 'custom']);
+  // Power Four (seit 1.6.0): nur Lader, keine Fehlzündungen (Serienmotor)
+  assert.ok(Profiles.get('turbo4').turbo > 0 && !Profiles.get('turbo4').backfire && !Profiles.get('turbo4').rattle);
 });
 
 test('Rauschen nur als Hauch: mindestens 36 dB unter dem Motorton', () => {
@@ -421,6 +425,37 @@ test('Runterschalten: Zwischengas (Drehzahl springt hoch, Moment negativ) klingt
   } finally { setClock(realNow); }
 });
 
+test('Vorlauf (1.6.0): Aussetzer direkt nach dem Öffnen heben die Untergrenze nicht dauerhaft (Logfahrt: 200 ms für 10 min)', () => {
+  const eng = new E.Engine({ log() {} });
+  const realNow = setClock(null); let t = realNow();
+  setClock(() => t);
+  try {
+    eng.out = { child: {}, blocked: false, fmt: { rate: 24000, ch: 1 }, step: E.Output.prototype.step, level() {}, opts: { device: 'x' },
+      played: 0, underruns: 0, openedAt: t, write() { return true; }, start() { return true; }, stop() {} };
+    eng.synth.configure({ enabled: true, volume: 0.5 });
+    eng.params({ rpm: 2000, load: 0.5, speed: 50, overrun: false });
+    eng._tick();
+    // wie im Auto: 12 Aussetzer in der ersten Sekunde, dazu eine lange Pause (Umbau der Synthese)
+    for (let i = 1; i <= 12; i++) { t += 80; eng.out.underruns = i; eng.lastParams = t; eng._tick(); }
+    assert.strictEqual(eng.fbLead, 200, 'kurzfristig mehr Reserve');
+    assert.ok(eng.fbFloor <= E.FB_LEAD_MS + 0, 'Untergrenze bleibt unten: ' + eng.fbFloor);
+    for (let i = 0; i < 20; i++) { t += 10000; eng.lastParams = t; eng._tick(); }
+    assert.ok(eng.fbLead <= E.FB_LEAD_START, 'nach gut 3 Minuten wieder knapp: ' + eng.fbLead + ' ms');
+    // ein Aussetzer mitten in der Fahrt hebt sie weiter (wie bisher)
+    eng.out.underruns = 13; t += 10; eng._tick();
+    assert.ok(eng.fbFloor > E.FB_LEAD_MS, 'nach dem Anlauf zählt er: ' + eng.fbFloor);
+  } finally { setClock(realNow); }
+});
+
+test('Synthese wird beim Wählen des Kanals in dessen Rate angelegt, nicht erst beim ersten Ton (Startaussetzer)', () => {
+  const eng = new E.Engine({ log() {} });
+  eng.configure({ device: 'smartx:Media_Overlay_Converter_Source_CF_24_MONO' });
+  assert.strictEqual(eng.synth.sr, 24000);
+  eng.configure({ device: 'mix:CarPlayMain_CF_48_STEREO' });
+  assert.strictEqual(eng.synth.sr, 24000, 'Musik-Mix rechnet mit 24 kHz (alsa_play.py macht 48 kHz daraus)');
+  eng.stop();
+});
+
 test('Autostart: App hat einen Hintergrund-Einstieg (background) und app.json autostart', () => {
   const src = fs.readFileSync(path.join(ROOT, 'apps/tomwrks_sound/main.js'), 'utf8');
   assert.ok(/background\(bg\)\s*\{\s*return startCore\(bg\)/.test(src));
@@ -499,11 +534,12 @@ test('Einstellungen: Telefon/Ansagen-Option, Experten- und Motor-Gruppe, Tonwege
   const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/tomwrks_sound/app.json'), 'utf8'));
   const by = Object.fromEntries(j.settings.map((x) => [x.key, x]));
   assert.strictEqual(by.duck.default, true);
-  assert.strictEqual(by.route.group, 'Experten');
-  // zwei im Auto bewährte Wege, dazu (1.4.0) ein ausdrücklich experimenteller zum Ausprobieren im Stand
-  assert.ok(!by.alsaDevice && by.route.options.length === 3, 'nur Tonwege, die im Auto gehen (+ ein experimenteller)');
-  assert.deepStrictEqual(by.route.options.map((o) => o[0]), ['auto', 'overlayOnly', 'media']);
-  assert.ok(/experimentell/.test(by.route.options[2][1]) && by.route.default === 'auto', 'klar gekennzeichnet, nie Standard');
+  // Audio-Modus (1.6.0): auf der ersten Seite; Media Standard, Overlay und Automatisch wählbar, dazu der experimentelle Weg
+  assert.strictEqual(by.route.group, undefined);
+  assert.ok(!by.alsaDevice && by.route.options.length === 4, 'Media, Overlay, Automatisch (+ ein experimenteller)');
+  assert.deepStrictEqual(by.route.options.map((o) => o[0]), ['media', 'overlayOnly', 'auto', 'activeSound']);
+  assert.ok(/experimentell/.test(by.route.options[3][1]) && by.route.default === 'media', 'Media Standard, experimentell klar gekennzeichnet');
+  assert.strictEqual(by.route.reset, 160, 'einmalig auf Media für Autos mit gespeicherter alter Wahl');
   assert.strictEqual(by.carRedline.group, 'Motor anpassen');
   assert.ok(!by.dialVolume);
 });
@@ -746,6 +782,11 @@ test('Diagnose: klare Worte, Ampel und nächster Schritt', () => {
   assert.strictEqual(tw({ state: 'verbunden', conn: 'CS_CONNECTING' }).state, 'wait');
   assert.ok(/von selbst wieder/.test(tw({ state: 'Fehler', error: 'x E_NOT_POSSIBLE' }).hint));
   assert.ok(/Automatisch/.test(tw({ state: 'Fehler', error: 'x E_UNKNOWN' }).hint));
+  // Media-Weg (1.6.0): grün nur bei beobachteter Wiedergabe
+  const mw = (x) => card(diagOf({}, Object.assign({ mixing: true, needsAm: false, label: 'Media (CarPlay-Musik)' }, x)), 'Tonweg');
+  assert.strictEqual(mw({ status: 'aktiv' }).state, 'ok');
+  assert.ok(mw({ status: 'wartet' }).state === 'wait' && /Automatisch/.test(mw({ status: 'wartet' }).hint));
+  assert.strictEqual(mw({ status: 'fehler' }).state, 'bad');
   assert.ok(/folgt dem Knopf/.test(card(diagOf({}, { compStep: 0 }), 'Lautstärke').value));
   assert.ok(/noch nicht abgeglichen/.test(card(diagOf({}, { points: 0 }), 'Lautstärke').hint));
   assert.ok(/aus bei Radio/.test(card(diagOf({}, { mixing: false, needsAm: true, skipped: true }), 'Tonweg').value) && !/läuft./.test(diagOf({}, { mixing: false, needsAm: true, skipped: true }).text));
@@ -851,7 +892,7 @@ test('Einstellungen der neuen Funktionen vorhanden', () => {
   const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/tomwrks_sound/app.json'), 'utf8'));
   const by = Object.fromEntries(j.settings.map((x) => [x.key, x]));
   assert.strictEqual(by.speedVol.default, 4); assert.strictEqual(by.startSound.default, true);
-  assert.ok(j.settings.filter((x) => !x.hidden && !x.group).length <= 12, 'erste Seite bleibt kurz');
+  assert.ok(j.settings.filter((x) => !x.hidden && !x.group).length <= 13, 'erste Seite bleibt kurz');
   ['intensity', 'sport', 'loudDb', 'masterDb', 'bassDb', 'subDb', 'react', 'bark', 'rattle'].forEach((k) => assert.ok(!by[k], k + ' ist weg'));
   assert.ok(!by.hiss, 'kein Zischen-Regler mehr');
 });
@@ -1467,7 +1508,8 @@ test('Tonweg "auto": CarPlay-Musik -> Mix ohne Audiomanager-Verbindung, Pause/Ra
   assert.strictEqual(new CarRoute(signals, quiet, null).pick('overlayOnly', null), 'overlay');
   assert.strictEqual(new CarRoute(signals, quiet, null).pick('carlifeNav', null), 'overlay', 'alter Testweg');
   const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/tomwrks_sound/app.json'), 'utf8')).settings.filter((x) => x.key === 'route')[0];
-  assert.strictEqual(app.default, 'auto'); ['overlay', 'overlayMain', 'carlifeMain', 'carplay', 'alsa', 'direct', 'carlife', 'carlifeNav'].forEach((k) => assert.strictEqual(app.aliases[k], 'auto', k));
+  assert.strictEqual(app.default, 'media'); assert.strictEqual(app.aliases.overlay, 'overlayOnly');
+  ['overlayMain', 'carlifeMain', 'carplay', 'alsa', 'direct', 'carlife', 'carlifeNav'].forEach((k) => assert.strictEqual(app.aliases[k], 'auto', k));
   app.options.forEach((o) => assert.ok(CarRoute.setting(o[0]), o[0]));
 });
 
@@ -1614,28 +1656,129 @@ test('Schalteffekt (App): Hochschalten unter Last löst aus, Runterschalten / oh
     // Zeit läuft in 100-ms-Schritten, die Drehzahl-Meldungen (Abtastungen) kommen laufend – wie im Auto
     let nm = 300, rp = 3500, kmh = 60;
     const tick = (ms) => { for (let t = 0; t < ms; t += 100) { now += 100; car.speed(kmh); car.torque(nm); car.rpm(rp); } };
+    // Seit 1.6.0: Die Gangmeldung kommt im Auto ~0,7 s vor dem Wechsel der Übersetzung (Logfahrt). Ausgelöst wird erst,
+    // wenn die Drehzahl wirklich fällt. up(): Gangmeldung, noch 0,3 s gleiche Drehzahl, dann fällt sie um 400 U/min
+    const up = (g) => { car.gear(g); tick(300); rp -= 400; tick(100); rp += 400; };
     tick(1000); car.gear('G2');
     assert.strictEqual(car.shifts.length, 0, 'erster gemeldeter Gang: keine Änderung, kein Effekt');
-    tick(100); car.gear('G3');
-    assert.strictEqual(car.shifts.length, 1, 'G2 -> G3 unter Last');
+    tick(100); car.gear('G3'); tick(300);
+    assert.strictEqual(car.shifts.length, 0, 'Gangmeldung allein: wartet auf den Drehzahlabfall');
+    rp -= 400; tick(100); rp += 400;
+    assert.strictEqual(car.shifts.length, 1, 'G2 -> G3 unter Last, sobald die Drehzahl fällt');
     const e = car.shifts[0];
     assert.ok(e.strength > 0.5 && e.strength <= 1 && e.from === 2 && e.to === 3, JSON.stringify(e));
-    tick(100); car.gear('G4'); assert.strictEqual(car.shifts.length, 1, 'zu kurz hintereinander: nicht gleich nochmal');
-    tick(2000); car.gear('G3'); assert.strictEqual(car.shifts.length, 1, 'Runterschalten: kein Effekt');
-    tick(2000); car.gear('G4'); assert.strictEqual(car.shifts.length, 2, 'wieder hoch: Effekt');
+    tick(100); up('G4'); assert.strictEqual(car.shifts.length, 1, 'zu kurz hintereinander: nicht gleich nochmal');
+    tick(2000); up('G3'); assert.strictEqual(car.shifts.length, 1, 'Runterschalten: kein Effekt');
+    tick(2000); up('G4'); assert.strictEqual(car.shifts.length, 2, 'wieder hoch: Effekt');
+    // Gangmeldung ohne Drehzahlabfall (z. B. Wandler): nach 1,6 s verworfen, kein später Effekt
+    tick(2000); car.gear('G5'); tick(2000); rp -= 400; tick(100); rp += 400;
+    assert.strictEqual(car.shifts.length, 2, 'kein Drehzahlabfall in 1,6 s: verworfen');
     // Rollen ohne Last: kein Effekt (die Last der letzten 1,2 s zählt)
-    nm = 0; rp = 2500; tick(3000); car.gear('G5');
+    nm = 0; rp = 2500; tick(3000); up('G6');
     assert.strictEqual(car.shifts.length, 2, 'ohne Last kein Effekt');
     // das Moment fällt beim Schalten selbst ab: die Last kurz davor zählt
-    nm = 300; rp = 3000; tick(2000); nm = 0; tick(500); car.gear('G6');
+    nm = 300; rp = 3000; tick(2000); nm = 0; tick(500); up('G7');
     assert.strictEqual(car.shifts.length, 3, 'Last kurz vor dem Gangwechsel zählt');
     // aus N heraus (Gang 0 -> 1) ist kein Hochschalten
-    car.gear('N_OR_P', 'N'); tick(3000); nm = 300; tick(1000); car.gear('G1');
+    car.gear('N_OR_P', 'N'); tick(3000); nm = 300; tick(1000); up('G1');
     assert.strictEqual(car.shifts.length, 3, 'aus N/P kein Effekt');
     // Stand (kein Tempo): kein Effekt, auch wenn die Last stimmt
-    kmh = 0; tick(1000); car.gear('G2'); assert.strictEqual(car.shifts.length, 3, 'im Stand kein Effekt');
+    kmh = 0; tick(1000); up('G2'); assert.strictEqual(car.shifts.length, 3, 'im Stand kein Effekt');
   } finally { Clock.now = t0; }
   car.feed.stop();
+});
+
+test('Antrieb 50 Hz (1.6.0): Achse dekodiert, Drehzahl zwischen Meldungen fortgeschrieben, nicht beim Schalten', () => {
+  const Feed = require(path.join(ROOT, 'apps/tomwrks_sound/vehicle_feed.js'));
+  // Rohwerte aus der Logfahrt: 0x0A5E byte-vertauscht = 24074 -> 2654 - 2000 = 654 U/min (bei 84 km/h)
+  assert.strictEqual(Feed.axleRpmOf(24074), 654);
+  assert.strictEqual(Feed.axleRpmOf(53255), 0, 'Stillstand: 0x07D0 - 2000');
+  assert.strictEqual(Feed.axleRpmOf('x'), null); assert.strictEqual(Feed.axleRpmOf(-1), null);
+  const h = {};
+  const feed = new Feed({ watch: async (iface, i, hs) => { h[iface] = hs; return { shutdown() {} }; } }, { info() {}, warn() {} }, () => ({ loadSource: 'auto', maxTorque: 300, carIdle: 700, predictMs: 0 }));
+  let axle = 600;
+  const out = []; feed.on('sample', (x) => out.push(Object.assign({ est: feed.interpolating(), truth: axle * 2.94 }, x)));
+  const realNow = setClock(null); let t = 1e12; setClock(() => t);
+  const swap = (v) => ((v & 0xff) << 8) | ((v >> 8) & 0xff);
+  const d4 = (axle, o) => Object.assign({ statusPositiveEngagementPowerTrain: 'VOLLER_KRAFTSCHLUSS_ANTRIEB_RAD', statusInterfaceDriverAssistenceSystemTargetLimit: 'FAHRPEDAL_GETRETEN__KEINE_FAS_MINUS_ANFORDERUNG',
+    qualifierActualValueRPMBackAxleRedundant: 'SIGNALWERT_IST_GUELTIG', actualValueRPMBackAxleRedundant: swap(Math.round(axle) + 2000) }, o || {});
+  try {
+    feed.start();
+    const IF = Feed.IF;
+    feed.v.speed = 80; feed.v.speedAt = t;
+    h[IF.FES].statusActualValueTorque2({ actualValueTorqueCrankshaft: Math.round((150 + 1023.5) * 2) });
+    // Beschleunigen im 6. Gang: Motor = 2,94 x Achse; Achse alle 20 ms, Motor alle 120 ms
+    for (let i = 0; i < 60; i++) {
+      t += 20; axle += 1.2; feed.v.speedAt = t;
+      h[IF.PT].WheelMomentDrive4(d4(axle));
+      if (i % 6 === 5) h[IF.CDS].statusEngineSpeed2({ actualValueRPMEngineCrankshaft: Math.round(axle * 2.94 * 4) });
+    }
+    const est = out.filter((x) => x.est);
+    assert.ok(out.length > 40, 'Pakete: ' + out.length + ' (statt 10 nur mit der Drehzahl)');
+    assert.ok(est.length > 30, 'über die Achse fortgeschrieben: ' + est.length);
+    const worst = Math.max(...est.map((x) => Math.abs(x.rpm - x.truth)));
+    assert.ok(worst < 15, 'Fehler der Fortschreibung höchstens ' + worst.toFixed(1) + ' U/min');
+    // Schaltvorgang: keine Fortschreibung (Übersetzung ändert sich)
+    t += 20; h[IF.PT].WheelMomentDrive4(d4(axle, { statusPositiveEngagementPowerTrain: 'TEILWEISER_KRAFTSCHLUSS_ANTRIEB_RAD__AUTOMATISCHER_SCHALTVORGANG_AKTIV' }));
+    assert.ok(!feed.interpolating(), 'beim Schalten aus');
+    // Pedal losgelassen (Flag): sofort Schub, auch wenn das Moment noch positiv ist
+    const before = out[out.length - 1].load;
+    t += 20; h[IF.PT].WheelMomentDrive4(d4(axle, { statusInterfaceDriverAssistenceSystemTargetLimit: 'FAHRPEDAL_NICHT_GETRETEN__KEINE_FAS_MINUS_ANFORDERUNG' }));
+    assert.ok(out[out.length - 1].overrun && out[out.length - 1].load < before * 0.7, 'Pedal-Flag: Schub sofort, Last fällt (geglättet)');
+    // Tempomat/ACC fährt (Fahrer nicht auf dem Pedal, aber Moment angefordert): kein Schub
+    t += 20; h[IF.PT].WheelMomentDrive4(d4(axle, { statusInterfaceDriverAssistenceSystemTargetLimit: 'FAHRPEDAL_NICHT_GETRETEN__FAHRERANFORDERUNG_KLEINER_FAS_MINUS_SOLLMOMENT_MINUS_TAR' }));
+    t += 20; h[IF.FES].statusActualValueTorque2({ actualValueTorqueCrankshaft: Math.round((120 + 1023.5) * 2) });
+    assert.ok(!out[out.length - 1].overrun, 'ACC: kein Schub');
+    // falsche Kodierung (passt nicht zum Tempo): Achse wird nicht benutzt
+    for (let i = 0; i < 60; i++) { t += 20; feed.v.speedAt = t; h[IF.PT].WheelMomentDrive4(d4(3000)); }
+    assert.ok(!feed.axleOk, 'Selbstprüfung schaltet die Achse ab');
+    feed.stop();
+  } finally { setClock(realNow); }
+});
+
+test('Runterschalten (1.6.0): Ereignis beim Zwischengas, im Schub Knall nur in Profilen mit Fehlzündungen', () => {
+  const Feed = require(path.join(ROOT, 'apps/tomwrks_sound/vehicle_feed.js'));
+  const feed = new Feed(null, { info() {}, warn() {} }, () => ({ loadSource: 'auto', maxTorque: 300, carIdle: 700 }));
+  const downs = []; feed.on('downshift', (e) => downs.push(e));
+  const realNow = setClock(null); let t = 1e12; setClock(() => t);
+  try {
+    feed.v.speed = 60; feed.v.speedAt = t; feed.v.rpm = 2000; feed.gearNum = 5;
+    feed._setGear(4); t += 100; feed._checkShift(t, 1950); t += 100; feed._checkShift(t, 2300);
+    assert.strictEqual(downs.length, 1); assert.deepStrictEqual([downs[0].from, downs[0].to], [5, 4]);
+  } finally { setClock(realNow); }
+  const pops = (id, down) => { const s = new Synth(24000); s.configure({ profile: id, volume: 0.5, enabled: true, backfirePct: 1 }); s._setProfile(id);
+    const f = new Float32Array(480); let n = 0;
+    for (let q = 0; q < 100; q++) { s.setParams({ rpm: 3500, load: 0, speed: 60, overrun: true, down: q === 60 ? down : 0 }); const b = s.bgEnv; s.render(f, 240); if (s.bgEnv > b + 0.1) n++; }
+    return n; };
+  assert.ok(pops('b58x', 1) > pops('b58x', 0), 'B58 Brutal knallt beim Zwischengas im Schub');
+  assert.strictEqual(pops('turbo4', 1), 0, 'Power Four (ohne Fehlzündungen) nie');
+});
+
+test('Audio-Modus Media (1.6.0): nur Medienweg, nie Overlay; Status nur aus Beobachtetem', () => {
+  const r = new CarRoute(fakeAm().signals, quiet, null);
+  assert.strictEqual(r.pick('media', null), 'mixCarplay', 'ohne Wiedergabe: Medienweg, kein Overlay');
+  r.want(r.pickId, true);
+  assert.strictEqual(r.status(), 'wartet'); assert.ok(!r.ok()); assert.ok(/Media wartet/.test(r.short()), r.short());
+  const alive = { CarPlayMain_CF_48_STEREO: { alive: true, err: null, ring: '4x256 2ch s16' }, AndroidAutoMedia_CF_48_STEREO: { alive: false, err: 'ENOENT' } };
+  assert.strictEqual(r.pick('media', alive), 'mixCarplay');
+  assert.strictEqual(r.status(), 'aktiv'); assert.ok(r.ok()); assert.ok(/aktiv, Stereo 48 kHz/.test(r.short()), r.short());
+  assert.strictEqual(r.pick('media', alive, 'Musikstrom: Kopf geändert'), 'mixCarplay', 'Fehler: kein Wechsel auf Overlay');
+  assert.strictEqual(r.status(), 'fehler'); assert.ok(!r.ok());
+  // Android Auto spielt: dorthin (nach kurzer Bestätigung)
+  const aa = { CarPlayMain_CF_48_STEREO: { alive: false }, AndroidAutoMedia_CF_48_STEREO: { alive: true, err: null } };
+  const realNow = setClock(null); let t = 1e12; setClock(() => t);
+  try { r.pick('media', aa); t += 700; assert.strictEqual(r.pick('media', aa), 'mixAndroid'); } finally { setClock(realNow); }
+  assert.ok(!r.needsAm(), 'Medienweg ohne Audiomanager-Verbindung (CarPlay bleibt unberührt)');
+});
+
+test('Overlay-Status: "verbunden" erst mit CS_CONNECTED, nicht schon nach connect()', async () => {
+  const { signals, am } = fakeAm();
+  am.state = 1;   // CS_CONNECTING
+  const r = new CarRoute(signals, quiet, null);
+  r.want('overlay', true); await r._step();
+  if (r.connState !== 'CS_CONNECTED') { assert.strictEqual(r.status(), 'verbindet'); assert.ok(!r.ok()); assert.ok(/verbindet/.test(r.short()), r.short()); }
+  r.connState = 'CS_CONNECTED';
+  assert.strictEqual(r.status(), 'verbunden'); assert.ok(r.ok());
 });
 
 test('Schalteffekt (App): ohne Gang-Schnittstelle läuft alles wie bisher, kein Effekt, kein Absturz', async () => {
@@ -1786,7 +1929,7 @@ test('Repository: kein BMW-SDK, IDs und Manifeste stimmen, jedes gelesene Signal
   const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
   assert.strictEqual(app.id, 'tomwrks_sound'); assert.strictEqual(tool.id, 'tomwrks-audiod');
   assert.strictEqual(app.title, 'TomWrks Sound'); assert.strictEqual(app.loggingId, 'TWSD');
-  assert.strictEqual(app.version, '1.5.0'); assert.strictEqual(tool.version, '1.5.0'); assert.deepStrictEqual(app.requires, { 'tomwrks-audiod': '1.5.0' });
+  assert.strictEqual(app.version, '1.6.0'); assert.strictEqual(tool.version, '1.6.0'); assert.deepStrictEqual(app.requires, { 'tomwrks-audiod': '1.6.0' });
   assert.deepStrictEqual(app.mguHmi, ['ID7']); assert.deepStrictEqual(tool.mguHmi, ['ID7']);
   assert.deepStrictEqual(repo.apps.mguHmi, ['ID7']);
   assert.deepStrictEqual(repo.tools.map((t) => [t.id, t.path, t.mguHmi]), [['tomwrks-audiod', 'tools/tomwrks-audiod', ['ID7']]]);
@@ -1799,7 +1942,7 @@ test('Repository: kein BMW-SDK, IDs und Manifeste stimmen, jedes gelesene Signal
   tool.files.forEach((f) => assert.ok(fs.existsSync(path.join(ROOT, 'tools/tomwrks-audiod', f.path)), f.path));
   // alle Signale, die die App abonniert, stehen in app.json "signals"
   const feedSrc = fs.readFileSync(path.join(ROOT, 'apps/tomwrks_sound/vehicle_feed.js'), 'utf8');
-  const ifaces = { CDS: 'de.bmw.infotainment.vehicle.CDS', V2: 'de.bmw.infotainment.vehicle.Vehicle2', FES: 'de.bmw.infotainment.drivingexcitement.FES', PEDAL: 'de.bmw.powertrain.AcceleratorPedal', VI: 'de.bmw.infrastructure.VehicleInformation' };
+  const ifaces = { CDS: 'de.bmw.infotainment.vehicle.CDS', V2: 'de.bmw.infotainment.vehicle.Vehicle2', FES: 'de.bmw.infotainment.drivingexcitement.FES', PEDAL: 'de.bmw.powertrain.AcceleratorPedal', VI: 'de.bmw.infrastructure.VehicleInformation', PT: 'de.bmw.powertrain.Powertrain' };
   const reW = /_watch\(IF\.(\w+), \{([\s\S]*?)\n    \}\);/g; let m, n = 0;
   while ((m = reW.exec(feedSrc))) {
     (m[2].match(/^ {6}(\w+): v =>/gm) || []).forEach((l) => { const field = l.trim().split(':')[0]; n++; assert.ok(app.signals[ifaces[m[1]]] && app.signals[ifaces[m[1]]][field], ifaces[m[1]] + '.' + field + ' fehlt in app.json "signals"'); });
@@ -1884,7 +2027,7 @@ test('Turbo: Pfeifton steigt mit Ladedruck, fehlt ohne Turbo-Profil und bei 0 %,
   assert.ok(fw > 2000 && fw < 3500, 'Pfeiffrequenz ' + fw);
   assert.ok(on.e > off.e * 4, 'Pfeifen hörbar: ' + (on.e / off.e).toFixed(1) + 'x');
   assert.ok(on.r.peak <= 1 && on.r.out.every((v) => v === v));
-  assert.ok(Math.abs(hi({}, 'turbo4').e - hi({ turboPct: 0 }, 'turbo4').e) < 1e-12, 'Power Four ohne Turbo: Einstellung ohne Wirkung');
+  assert.ok(Math.abs(hi({}, 'v8').e - hi({ turboPct: 0 }, 'v8').e) < 1e-12, 'Muscle V8 ohne Turbo: Einstellung ohne Wirkung');
   // Lader braucht Zeit: kurz nach Gasgeben noch kaum Pfeifen, später voll
   const early = runFx('b58x', 3, steady, { backfirePct: 0 }), earlyE = tonePeak(early.out, 0.25, 0.45, fw * 0.99, fw * 1.01);
   assert.ok(earlyE < on.e * 0.5, 'Lader-Trägheit: früh ' + earlyE.toExponential(1) + ' vs spät ' + on.e.toExponential(1));

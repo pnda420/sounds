@@ -64,6 +64,9 @@
   // Supra-Abstimmung (heller, "kreischender"): Hauptordnung schwächer, 6./9. Ordnung kräftig
   var ORD_SUPRA = [[3, 1, 0.3], [6, 0.8, 0.8], [9, 0.45, 1.0], [4.5, 0.25, 0.9], [12, 0.2, 1.0]];
   var ORD_B4 = [[2, 1, 0.25], [1, 0.62, 0.5], [4, 0.36, 0.9], [0.5, 0.22, 0.4], [3, 0.14, 0.9]];
+  // Reihenvierer (Power Four): Zündordnung 2 führt, 4. unter Last kräftig, 1. aus Zylinderstreuung und 4-2-1-Krümmer (Grummeln),
+  // 3./6. als Rauigkeit unter Volllast. Weniger 1. Ordnung als der Boxer (dessen ungleiche Krümmer sie stark machen)
+  var ORD_I4 = [[2, 1, 0.25], [4, 0.5, 0.75], [1, 0.3, 0.5], [3, 0.16, 0.9], [6, 0.12, 1.0], [0.5, 0.1, 0.3]];
 
   var LIST = [
     {
@@ -77,15 +80,17 @@
       turbo: 1.6, whistleHz: 3400, backfire: 1.6, rattle: 1.0
     },
     {
-      // Der eine Vierzylinder (statt vorher drei ähnlicher), auf das schmale Drehzahlband eines Diesels abgestimmt: oben
-      // kräftig statt dünn – tiefere Tonlage bei Höchstdrehzahl, ungleiche Krümmer und Zylinder (Halbordnungen füllen
-      // den Ton unter der Zündfrequenz), mehr Hubraum, Körperschall und Bass
-      id: 'turbo4', name: 'Power Four', desc: 'Kräftiger Vierzylinder, oben satt statt dünn',
+      // Vierzylinder mit Lader (wie der B48 des G26). Tonlage bewusst etwas tiefer als die echte Drehzahl (virtuell bis
+      // 5600): oben satt statt dünn – ungleiche Krümmer und Zylinder füllen den Ton unter der Zündfrequenz, mehr Hubraum,
+      // Körperschall und Bass. Seit 1.6.0 mit eigener Ordnungskarte (2. führt, 4. unter Last, 1. als Grummeln) und einem
+      // dezenten Lader: Pfeifen nur unter Last, Ablassen beim Gaswegnehmen. Keine Fehlzündungen (Serienmotor).
+      id: 'turbo4', name: 'Power Four', desc: 'Kräftiger Vierzylinder mit Lader: satt, zischt beim Lupfen',
       layout: I4, displacement: 2.6, idleRpm: 800, maxRpm: 5600, blowdown: 64, flowExp: 0.8,
       headerM: 0.9, headerRatio: 1.5, headerSpread: 0.22,
       pipeM: 2.6, pipeLp: 2100, chamberM: 0.4, mufflerHz: 1120, mufflerQ: 0.8,
       unev: 0.55, variance: 0.65, idleRip: 0.7,
-      boomHz: 80, drive: 1.6, rasp: 0.012, pipeFb: 0.26, chamberFb: 0.24, cabinHz: 1550, boomDb: 5.5, midDb: -2.5, exhaust: 0.8, bark: 0.52, vib: 0.65, vibHz: 125, topDb: 6, gain: 3.0, asd: 0.35, growl: 0.2
+      boomHz: 80, drive: 1.6, rasp: 0.012, pipeFb: 0.26, chamberFb: 0.24, cabinHz: 1550, boomDb: 5.5, midDb: -2.5, exhaust: 0.8, bark: 0.52, vib: 0.65, vibHz: 125, topDb: 6, gain: 3.0, orders: ORD_I4, asd: 0.38, growl: 0.22,
+      turbo: 0.45, whistleHz: 2900
     },
     {
       // Reihensechser: glatt und rauchig, dreht frei hoch
@@ -158,12 +163,14 @@
     },
     {
       // Cross-Plane-V8 ohne Schalldämpfer: donnernd, Fehlzündungen im Schub, scheppernde Bässe
+      // 1.6.0: Zylinder-Ungleichheit 0,4 -> 0,3, Ordnungsschicht 0,3 -> 0,45 – bei 5000 U/min Vollgas führte sonst die
+      // 0,5. Ordnung (41 Hz, klang nach Dröhnen statt V8), jetzt die 4.; 2. und Halbordnungen (Blubbern) bleiben (tomwrks_orders.js)
       id: 'v8x', name: 'V8 Brutal', desc: 'Offene Anlage: donnernd, knallt, scheppert',
       layout: V8X, displacement: 6.2, idleRpm: 650, maxRpm: 6400, blowdown: 66, flowExp: 0.55,
       headerM: 0.65, headerRatio: 1.1, headerSpread: 0.16,
       pipeM: 2.2, pipeLp: 2600, chamberM: 0.32, mufflerHz: 2000, mufflerQ: 0.9,
-      unev: 0.4, variance: 1.1,
-      boomHz: 62, drive: 2.5, rasp: 0.035, pipeFb: 0.28, chamberFb: 0.2, cabinHz: 2300, boomDb: 10, midDb: -1, exhaust: 1.0, bark: 1.1, vib: 1.1, vibHz: 100, topDb: 5, gain: 4.0, orders: ORD_V8, asd: 0.3, growl: 0.5,
+      unev: 0.3, variance: 1.1,
+      boomHz: 62, drive: 2.5, rasp: 0.035, pipeFb: 0.28, chamberFb: 0.2, cabinHz: 2300, boomDb: 10, midDb: -1, exhaust: 1.0, bark: 1.1, vib: 1.1, vibHz: 100, topDb: 5, gain: 4.0, orders: ORD_V8, asd: 0.45, growl: 0.5,
       backfire: 1.0, rattle: 0.9
     },
     {

@@ -477,7 +477,7 @@ class Trip:
                          ('Socket-Hin- und Rückweg inkl. Verarbeitung', fmt(self.round_trip.report()['mean']) + ' ms'),
                          ('Bestätigte Parameterpakete', '%d von %d markierten Sendungen' % (self.round_trip.n, self.traced)),
                          ('App-CPU (ein Kern)', fmt(perf.get('appCpuPercentOfOneCore')) + ' %')])
-        for name in ('overlay', 'media'):
+        for name in [n for n in ('overlay', 'mixCarplay', 'mixAndroid', 'activeSound', 'media') if n in self.init.get('routes', {})]:
             evidence = audio['pathEvidence'].get(name, {})
             def count(part):
                 return 'unbekannt' if evidence.get(part) is None else str(len(evidence[part]))

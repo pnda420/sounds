@@ -10,6 +10,21 @@
  *   Gang      VehicleInformation.statusGearboxDrive (statusActualGearDrive, statusActualStageDrive), ersatzweise
  *             VehicleInformation.DataPowerTrain2.statusGearSelectionDrive – Aufzählungen wie in kit/runtime/car.js
  *
+ *   Antrieb   Powertrain.WheelMomentDrive4 (seit 1.6.0, optional; 50 Hz gemessen in der Logfahrt vom 04.12.2026):
+ *             actualValueRPMBackAxleRedundant  Hinterachsdrehzahl: Rohwert byte-vertauscht, swap16(raw) - 2000 = U/min
+ *                                              (aus den Logdaten abgeleitet: 7,78 U/min je km/h, p5–p95 ±0,6 %)
+ *             statusPositiveEngagementPowerTrain  VOLLER_KRAFTSCHLUSS… / TEILWEISER_…_SCHALTVORGANG_AKTIV (Schaltung läuft)
+ *             statusInterfaceDriverAssistenceSystemTargetLimit  FAHRPEDAL_GETRETEN… / FAHRPEDAL_NICHT_GETRETEN…
+ *
+ * Messwerte der Logfahrt, die diese Datei begründen (docs/LOG_ANALYSIS.md):
+ *   - Drehzahl (CDS) kommt nur mit 8,8 Hz (Mittel 114 ms). Zwischen zwei Meldungen wird sie mit der 50-Hz-Hinterachse
+ *     fortgeschrieben (Drehzahl = letztes Verhältnis Motor/Achse x Achse jetzt), nur bei vollem Kraftschluss, ohne
+ *     Schaltvorgang und bei stabilem Verhältnis. Gemessen: Achse und Motor sind zeitgleich (Versatz ~20 ms).
+ *   - Moment (23 Hz) und Pedal-Flag (50 Hz) lösen selbst ein Paket aus, nicht erst die nächste Drehzahl.
+ *   - Pedal losgelassen meldet das 50-Hz-Flag im Mittel 140 ms vor dem Momentabfall: Schub/Gas weg sofort.
+ *   - Die Gangmeldung kommt beim Hochschalten im Mittel 710 ms VOR dem Drehzahlabfall: Der Schalteffekt wird darum
+ *     erst ausgelöst, wenn die Drehzahl tatsächlich fällt (vorher klang er zu früh).
+ *
  * Abgeglichen mit idrive7-apps: kit/runtime/signals.js (watch ist async, liefert das Struct mit Rohwerten,
  * abonniert die Felder – kein Polling nötig) und kit/runtime/car.js (Faktoren, ungültige Rohwerte).
  * Die ersten Rohwerte werden geloggt (data/tomwrks_sound.log).
@@ -22,8 +37,26 @@ const IF = {
   V2: 'de.bmw.infotainment.vehicle.Vehicle2',
   FES: 'de.bmw.infotainment.drivingexcitement.FES',
   PEDAL: 'de.bmw.powertrain.AcceleratorPedal',
-  VI: 'de.bmw.infrastructure.VehicleInformation'
+  VI: 'de.bmw.infrastructure.VehicleInformation',
+  PT: 'de.bmw.powertrain.Powertrain'
 };
+// Hinterachse -> Motordrehzahl (siehe Kopf). Nur bei frischen Daten, ab AXLE_MIN U/min (~8 km/h) und wenn das Verhältnis
+// Motor/Achse zwischen zwei Drehzahlmeldungen um höchstens RATIO_TOL schwankt. Die Schätzung darf höchstens EST_DEV vom
+// letzten echten Wert abweichen und gilt höchstens EST_MAX_MS nach ihm.
+const AXLE_FRESH_MS = 80, AXLE_MIN = 60, RATIO_TOL = 0.03, EST_DEV = 0.15, EST_MAX_MS = 350;
+// Selbstprüfung der Achs-Dekodierung: U/min je km/h muss in diesem Bereich liegen (Reifenumfang 1,8–2,5 m), sonst aus
+const AXLE_PER_KMH = [6.6, 9.3];
+const EMIT_MIN_MS = 15;      // Pakete aus Moment/Achse/Pedal höchstens so oft (Drehzahlmeldungen gehen immer sofort)
+const FLAG_FRESH_MS = 200;   // Pedal-/Schalt-Flag gilt so lange
+// Schalteffekt: nach der Gangmeldung auf den echten Drehzahlabfall warten (gemessen im Mittel 710 ms, bis 1,2 s)
+const SHIFT_ARM_MS = 1600, SHIFT_DROP_MIN = 50, SHIFT_DROP_REL = 0.02;
+function swap16(v) { return ((v & 0xff) << 8) | ((v >> 8) & 0xff); }
+/** Rohwert actualValueRPMBackAxleRedundant -> U/min (oder null) */
+function axleRpmOf(raw) {
+  if (typeof raw !== 'number' || !isFinite(raw) || raw < 0 || raw > 65535) return null;
+  const r = swap16(raw) - 2000;
+  return r >= -300 && r <= 4000 ? r : null;
+}
 const FRESH_MS = 1500;
 // Das Tempo kommt nur bei Änderung: länger gültig, sonst stünde bei gleichmäßiger Fahrt 0 km/h da
 const SPEED_FRESH_MS = 8000;
@@ -102,7 +135,22 @@ class VehicleFeed extends EventEmitter {
     this.gearboxSeen = false;   // statusGearboxDrive hat geliefert: DataPowerTrain2 wird dann nicht mehr gebraucht
     this.loadHist = [];         // [Zeit, Last] der letzten SHIFT_LOAD_MS
     this.lastShift = 0;
+    // 50-Hz-Antriebsdaten (WheelMomentDrive4)
+    this.axle = { rpm: null, at: 0, locked: false, shifting: false, shiftAt: 0, pedal: null, pedalAt: 0, fas: false };
+    this.ratio = null; this.ratioPrev = null; this.ratioAt = 0;   // Motor/Achse beim letzten echten Drehzahlwert
+    this.axleOk = true; this.axleChk = []; this.axleBad = 0;     // Selbstprüfung der Dekodierung
+    this.est = null;            // geschätzte Drehzahl zwischen zwei Meldungen (oder null)
+    this.lastEmit = 0;
+    this.stats = { engine: 0, axle: 0, est: 0, shiftArmed: 0, shiftFired: 0, shiftDropped: 0, downFired: 0, pedalOverrun: 0 };
+    this.armed = null;          // Hochschalten erkannt, wartet auf den Drehzahlabfall
+    this.armedDown = null;      // Runterschalten erkannt, wartet auf den Drehzahlanstieg (Zwischengas)
   }
+
+  /** Beste Drehzahl jetzt: Schätzung über die Achse, sonst der letzte echte Wert. */
+  rpmNow() { return this.est != null ? this.est : this.v.rpm; }
+
+  /** Wird gerade über die Hinterachse fortgeschrieben? (Diagnose) */
+  interpolating() { return this.est != null; }
 
   /** Aktueller Gang als Anzeige: '1'..'10', 'R', 'N', 'P' oder '' (unbekannt). */
   gear() {
@@ -116,16 +164,110 @@ class VehicleFeed extends EventEmitter {
     if (g === undefined) return;
     const old = this.gearNum;
     this.gearNum = g;
-    // Hochschalten (n -> n+1 oder höher, nur Fahrstufen) unter Last: Schalteffekt auslösen
+    const now = Clock.now();
+    // Hochschalten (n -> n+1 oder höher, nur Fahrstufen) unter Last: Schalteffekt vormerken. Ausgelöst wird er erst, wenn
+    // die Drehzahl wirklich fällt (_checkShift): Die Gangmeldung kommt im Mittel 710 ms vor dem Wechsel der Übersetzung.
     if (old >= 1 && g > old && g <= 10) {
-      const now = Clock.now();
       let peak = 0;
       for (let i = 0; i < this.loadHist.length; i++) if (now - this.loadHist[i][0] <= SHIFT_LOAD_MS && this.loadHist[i][1] > peak) peak = this.loadHist[i][1];
       if (peak >= SHIFT_MIN_LOAD && now - this.lastShift > SHIFT_GAP_MS && this.v.rpm > 1000 && this.speed() > 5) {
+        this.armed = { at: now, strength: clamp(peak, 0, 1), from: old, to: g, peak: this.v.rpm };
+        this.armedDown = null;
+        this.stats.shiftArmed++;
+      }
+    } else if (old >= 2 && g >= 1 && g < old) {
+      // Runterschalten: Zwischengas kommt mit dem Drehzahlanstieg (gemessen im Mittel 440 ms nach der Meldung)
+      this.armed = null;
+      this.armedDown = this.v.rpm > 900 && this.speed() > 10 ? { at: now, from: old, to: g, low: this.v.rpm } : null;
+    } else if (g < 1) { this.armed = null; this.armedDown = null; }
+  }
+
+  /** Bei jeder echten Drehzahlmeldung: vorgemerkten Schaltvorgang auslösen, sobald die Drehzahl fällt (hoch) bzw. steigt (runter). */
+  _checkShift(now, rpm) {
+    const a = this.armed;
+    if (a) {
+      if (now - a.at > SHIFT_ARM_MS) { this.armed = null; this.stats.shiftDropped++; }
+      else if (rpm > a.peak) a.peak = rpm;
+      else if (rpm <= a.peak - Math.max(SHIFT_DROP_MIN, a.peak * SHIFT_DROP_REL)) {
+        this.armed = null;
         this.lastShift = now;
-        this.emit('shift', { strength: clamp(peak, 0, 1), from: old, to: g });
+        this.stats.shiftFired++;
+        this.emit('shift', { strength: a.strength, from: a.from, to: a.to, waitMs: now - a.at });
       }
     }
+    const d = this.armedDown;
+    if (d) {
+      if (now - d.at > SHIFT_ARM_MS) this.armedDown = null;
+      else if (rpm < d.low) d.low = rpm;
+      else if (rpm >= d.low + Math.max(80, d.low * 0.04)) {
+        this.armedDown = null;
+        this.stats.downFired++;
+        this.emit('downshift', { from: d.from, to: d.to, overrun: this._pedalReleased(now), waitMs: now - d.at });
+      }
+    }
+  }
+
+  /** Fahrer hat das Pedal losgelassen (50-Hz-Flag, ohne Tempomat/ACC-Anforderung)? null = unbekannt */
+  _pedalReleased(now) {
+    const a = this.axle;
+    if (a.pedal === null || now - a.pedalAt > FLAG_FRESH_MS) return null;
+    return a.pedal === 'released' ? true : a.pedal === 'pressed' ? false : null;
+  }
+
+  /** WheelMomentDrive4 (50 Hz): Achsdrehzahl, Kraftschluss/Schalten, Pedal-Flag. */
+  _onDrive4(v) {
+    if (!v || typeof v !== 'object') return;
+    const now = Clock.now(), a = this.axle;
+    const eng = String(v.statusPositiveEngagementPowerTrain || '');
+    a.locked = /^VOLLER_KRAFTSCHLUSS/.test(eng);
+    const sh = /SCHALTVORGANG_AKTIV/.test(eng);
+    if (sh && !a.shifting) a.shiftAt = now;
+    a.shifting = sh;
+    const fas = String(v.statusInterfaceDriverAssistenceSystemTargetLimit || '');
+    // "…NICHT_GETRETEN__FAHRERANFORDERUNG_KLEINER_FAS…": Tempomat/ACC fährt – dann ist losgelassen kein Schub
+    a.fas = /FAS_MINUS_SOLL|FAHRERANFORDERUNG_KLEINER/.test(fas);
+    a.pedal = /^FAHRPEDAL_NICHT_GETRETEN/.test(fas) ? (a.fas ? 'fas' : 'released') : /^FAHRPEDAL_GETRETEN/.test(fas) ? 'pressed' : null;
+    a.pedalAt = now;
+    const q = String(v.qualifierActualValueRPMBackAxleRedundant || '');
+    const r = /UNGUELTIG|NICHT_|FEHLER/.test(q) ? null : axleRpmOf(v.actualValueRPMBackAxleRedundant);
+    a.rpm = r; a.at = r === null ? 0 : now;
+    this.stats.axle++;
+    if (r !== null) this._checkAxle(r);
+    this._estimate(now);
+    this._kick(now);
+  }
+
+  /** Dekodierung der Achse gegen das Tempo prüfen; passt sie nicht (anderes Fahrzeug, andere Kodierung), Achse nicht nutzen. */
+  _checkAxle(r) {
+    const s = this.speed();
+    if (s < 25 || !this.speedFresh()) return;
+    const k = r / s;
+    this.axleChk.push(k);
+    if (this.axleChk.length < 50) return;
+    const sorted = this.axleChk.slice().sort((x, y) => x - y), med = sorted[sorted.length >> 1];
+    this.axleChk = [];
+    const ok = med >= AXLE_PER_KMH[0] && med <= AXLE_PER_KMH[1];
+    if (ok !== this.axleOk) this.log[ok ? 'info' : 'warn']('tomwrks: Hinterachse ' + (ok ? 'passt wieder' : 'passt nicht zum Tempo') + ' (' + med.toFixed(2) + ' U/min je km/h) – Drehzahl-Feinauflösung ' + (ok ? 'an' : 'aus'));
+    this.axleOk = ok;
+    this.axlePerKmh = med;
+  }
+
+  /** Drehzahl zwischen zwei Meldungen über die Achse fortschreiben (oder est = null). */
+  _estimate(now) {
+    const a = this.axle;
+    const usable = this.axleOk && this.ratio !== null && this.ratioPrev !== null && a.locked && !a.shifting &&
+      a.rpm !== null && a.rpm >= AXLE_MIN && now - a.at < AXLE_FRESH_MS && now - this.v.rpmAt < EST_MAX_MS &&
+      Math.abs(this.ratio - this.ratioPrev) <= RATIO_TOL * this.ratio;
+    if (!usable) { this.est = null; return; }
+    const e = this.ratio * a.rpm, base = this.v.rpm;
+    this.est = clamp(e, base * (1 - EST_DEV), base * (1 + EST_DEV));
+  }
+
+  /** Paket aus Moment/Achse/Pedal (höchstens alle EMIT_MIN_MS), sofern schon eine Drehzahl da ist. */
+  _kick(now) {
+    if (!this.v.rpmAt || now - this.lastEmit < EMIT_MIN_MS || !this.fresh('rpm')) return;
+    if (this.est != null) this.stats.est++;
+    this._sample();
   }
 
   start() {
@@ -138,9 +280,20 @@ class VehicleFeed extends EventEmitter {
         const raw = pick(v, 'actualValueRPMEngineCrankshaft');
         this._first('rpm', v);
         if (raw === null || raw === 65535) return;
-        this.v.rpm = raw * 0.25; this.v.rpmAt = Clock.now();
+        const now = Clock.now(), rpm = raw * 0.25, a = this.axle;
+        this.v.rpm = rpm; this.v.rpmAt = now;
+        this.stats.engine++;
+        // Verhältnis Motor/Achse für die Fortschreibung bis zur nächsten Meldung
+        if (a.rpm !== null && a.rpm >= AXLE_MIN && now - a.at < AXLE_FRESH_MS && a.locked && !a.shifting) { this.ratioPrev = this.ratio; this.ratio = rpm / a.rpm; }
+        else { this.ratio = null; this.ratioPrev = null; }
+        this.est = null;
+        this._checkShift(now, rpm);
         this._sample();
       }
+    });
+    // 50-Hz-Antriebsdaten (optional: ohne sie wie bis 1.5 – Drehzahl nur mit ~9 Hz, Schub aus dem Moment)
+    this._watch(IF.PT, {
+      WheelMomentDrive4: v => { this._first('drive4', v); this._onDrive4(v); }
     });
     this._watch(IF.V2, {
       statusCarSpeed2: v => {
@@ -164,6 +317,8 @@ class VehicleFeed extends EventEmitter {
         if (raw === null || raw >= 4095) return; // 12 Bit, 4095 = kein Wert (car.js)
         this.v.torque = raw * 0.5 - 1023.5; this.v.torqueAt = Clock.now();
         if (this.diagnostics) this.diagnostics.accepted('torque');
+        // Moment kommt mit 23 Hz: nicht bis zur nächsten Drehzahl (9 Hz) warten
+        this._kick(this.v.torqueAt);
       }
     });
     // Gang (optional: Auto ohne diese Schnittstelle läuft wie bisher, nur ohne Gang und Schalteffekt)
@@ -290,7 +445,8 @@ class VehicleFeed extends EventEmitter {
   _sample() {
     const cfg = this.getCfg();
     const now = Clock.now();
-    const rpm = this.v.rpm;
+    const rpm = this.rpmNow();
+    this.lastEmit = now;
     let load = 0, overrun = false, src = cfg.loadSource;
     // Pedal erst abonnieren, wenn es gebraucht wird: Motor läuft, aber kein Motormoment kommt (Auto ohne FES-Moment)
     if (!this.pedalOn && (src === 'pedal' || (src === 'auto' && rpm > 300 && !this.fresh('torque') && now - (this.startAt || now) > 5000))) this._watchPedal();
@@ -322,6 +478,14 @@ class VehicleFeed extends EventEmitter {
       this.blipUntil = now + 250;
       this.blip = Math.max(prev, clamp((slope - 900) / 2500, 0.25, 0.75));
     }
+    // Pedal-Flag (50 Hz) ist im Mittel 140 ms schneller als das Moment: losgelassen = sofort Schub (nur mit eingelegter
+    // Fahrstufe und über dem Leerlauf); getreten = nie Schub (beim Gasgeben ist das Moment kurz noch negativ – das klang
+    // wie ein Knall beim Antippen)
+    const rel = this._pedalReleased(now);
+    if (rel === true && rpm > cfg.carIdle + 300 && this.gearNum !== 0 && this.stage !== 'N' && this.stage !== 'P') {
+      if (!overrun) this.stats.pedalOverrun++;
+      load = 0; overrun = true;
+    } else if (rel === false && overrun) overrun = false;
     if (this.blipUntil > now) { load = Math.max(load, this.blip); overrun = false; } else this.blip = 0;
     // leicht glätten, damit Lastsprünge nicht knacken (steigend schneller als fallend)
     this.load += (load - this.load) * (load > this.load ? 0.6 : 0.4);
@@ -329,7 +493,9 @@ class VehicleFeed extends EventEmitter {
     while (this.loadHist.length > 2 && now - this.loadHist[0][0] > SHIFT_LOAD_MS) this.loadHist.shift();
 
     const pm = cfg.predictMs;
-    const ahead = clamp(slope * (typeof pm === 'number' && pm >= 0 ? pm / 1000 : PREDICT_S), -PREDICT_MAX, PREDICT_MAX);
+    // Über die Achse fortgeschrieben ist der Wert im Mittel ~40 ms frischer (20-ms-Takt statt 114 ms): weniger vorausrechnen
+    const predS = Math.max(0, (typeof pm === 'number' && pm >= 0 ? pm / 1000 : PREDICT_S) - (this.est != null ? 0.04 : 0));
+    const ahead = clamp(slope * predS, -PREDICT_MAX, PREDICT_MAX);
     this.emit('sample', {
       rpm: Math.max(0, rpm + ahead),
       load: this.load,
@@ -349,3 +515,5 @@ module.exports.SILENT_MS = SILENT_MS;
 module.exports.driveModeOf = driveModeOf;
 module.exports.gearOf = gearOf;
 module.exports.selectionOf = selectionOf;
+module.exports.axleRpmOf = axleRpmOf;
+module.exports.SHIFT_ARM_MS = SHIFT_ARM_MS;

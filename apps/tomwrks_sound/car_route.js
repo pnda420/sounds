@@ -15,6 +15,16 @@
  * Motorsound direkt in deren Ringpuffer (alsa_play.py mix). Dann regelt der Lautstärkeknopf beides zusammen, die Musik wird
  * nicht abgesenkt und nichts unterbrochen. "auto" nimmt ihn, solange solche Musik läuft, sonst den Overlay-Mix.
  *
+ * Audio-Modi (Einstellung "route", seit 1.6.0):
+ *   media        Standard. Nur der Medienweg: Stereo 48 kHz im CarPlay-/Android-Auto-Musikstrom, über alle Lautsprecher wie
+ *                Musik. Der einzige Stereo-Medienweg, den das Auto (G26, Logfahrt 04.12.2026) tatsächlich hat: Die Quelle
+ *                "ActiveSoundMedia" gibt es dort nicht (getListMainSources, 60 Quellen), und eine eigene Medienquelle
+ *                (OAPGenericMedia 1046) hat keinen SmartX-Kanal und würde CarPlay als Musikquelle ablösen. Läuft keine
+ *                CarPlay-/Android-Auto-Wiedergabe, bleibt der Motorsound stumm und die Anzeige sagt es (kein Overlay).
+ *   overlayOnly  Overlay-Mix (mono, Mitten-Lautsprecher, Auto senkt Musik ab) – der bewährte Weg, manuell wählbar.
+ *   auto         Media, solange CarPlay/Android Auto spielt, sonst Overlay.
+ *   activeSound  Experimentell: eigene Quelle "ActiveSoundMedia" (bis 1.5 hieß der Wert "media"); im G26 nicht vorhanden.
+ *
  * Eigene Verbindungen werden mit der Boot-ID in dataDir/tomwrks_route.json gemerkt; nach einem App-Neustart
  * im selben Boot wird eine liegengebliebene eigene Verbindung zuerst getrennt.
  *
@@ -38,17 +48,20 @@ const CALL_MS = 5000;
 // device: Kanal für den Dienst. "smartx:<Name>" löst der Dienst gegen die Kanäle in /dev/shm auf
 // (exakter Name oder erster Kanal, der mit <Name>_ beginnt) und öffnet "plug:smartx:<Kanal>".
 const ROUTES = {
-  overlay:     { label: 'Overlay-Mix', source: 1048, sink: SINK_FRONT, device: 'smartx:Media_Overlay_Converter_Source_CF_24_MONO' },
+  overlay:     { label: 'Overlay', source: 1048, sink: SINK_FRONT, device: 'smartx:Media_Overlay_Converter_Source_CF_24_MONO' },
   // music: Quelle des Audiomanagers, die dort spielt; channel: ihr SmartX-Kanal
-  mixCarplay:  { label: 'In der CarPlay-Musik', source: null, sink: null, device: 'mix:CarPlayMain_CF_48_STEREO', channel: 'CarPlayMain_CF_48_STEREO', music: 266 },
-  mixAndroid:  { label: 'In der Android-Auto-Musik', source: null, sink: null, device: 'mix:AndroidAutoMedia_CF_48_STEREO', channel: 'AndroidAutoMedia_CF_48_STEREO', music: 273 },
+  mixCarplay:  { label: 'Media (CarPlay-Musik)', source: null, sink: null, device: 'mix:CarPlayMain_CF_48_STEREO', channel: 'CarPlayMain_CF_48_STEREO', music: 266 },
+  mixAndroid:  { label: 'Media (Android-Auto-Musik)', source: null, sink: null, device: 'mix:AndroidAutoMedia_CF_48_STEREO', channel: 'AndroidAutoMedia_CF_48_STEREO', music: 273 },
   // EXPERIMENTELL, nur auf ausdrücklichen Wunsch (Einstellung Tonweg): eigene Medienquelle "ActiveSoundMedia" (Stereo, 48 kHz,
   // über alle Lautsprecher wie Musik). Nicht in jedem Softwarestand vorhanden und im Auto noch nicht bestätigt hörbar;
   // die Quellnummer wird beim Verbinden nach Namen gesucht (getListMainSources). Fehlt sie, bleibt der Ton aus und die
   // Diagnose sagt es – es wird nichts anderes versucht. Kann die Musik pausieren (Medienquelle).
-  media:       { label: 'Active-Sound-Kanal (experimentell)', source: null, sourceName: 'ActiveSoundMedia', sink: SINK_FRONT, device: 'smartx:ActiveSoundMedia_CF_48_STEREO' }
+  activeSound: { label: 'Active-Sound-Kanal (experimentell)', source: null, sourceName: 'ActiveSoundMedia', sink: SINK_FRONT, device: 'smartx:ActiveSoundMedia_CF_48_STEREO' }
 };
 const DEFAULT_ROUTE = 'overlay';
+const MEDIA_ROUTE = 'mixCarplay';      // Medienweg, solange noch keine Wiedergabe gesehen wurde
+const DEFAULT_MODE = 'media';          // Einstellung "route" (Audio-Modus), Standard seit 1.6.0
+const MODES = ['media', 'overlayOnly', 'auto'];
 const MIX_IDS = ['mixCarplay', 'mixAndroid'];
 const MIX_CHANNELS = MIX_IDS.map(function (k) { return ROUTES[k].channel; });
 // Wechsel zwischen Musik-Mix und Overlay: so lange muss die Musik laufen / stehen (kurze Lücken zwischen zwei Titeln nicht)
@@ -164,8 +177,8 @@ class CarRoute {
 
   static route(id) { return ROUTES[id] || ROUTES[DEFAULT_ROUTE]; }
 
-  /** Gültige Einstellung "Tonweg"? */
-  static setting(id) { return id === 'auto' || id === 'overlayOnly' || !!ROUTES[id]; }
+  /** Gültige Einstellung "Audio-Modus"? */
+  static setting(id) { return MODES.indexOf(id) >= 0 || !!ROUTES[id]; }
 
   /**
    * Weg zur Einstellung. "auto": Musik-Mix, solange CarPlay oder Android Auto Musik spielt, sonst Overlay.
@@ -174,9 +187,26 @@ class CarRoute {
    */
   pick(id, mix, err) {
     this.auto = id === 'auto';
+    this.media = id === 'media';
     this.mixSeen = !!mix;        // der Dienst beobachtet die Musikströme
-    if (!this.auto) return (this.pickId = id === 'overlayOnly' || !ROUTES[id] ? DEFAULT_ROUTE : id);
+    this.mixInfo = mix || null; this.mixErr = err || null;
+    if (!this.auto && !this.media) return (this.pickId = id === 'overlayOnly' || !ROUTES[id] ? DEFAULT_ROUTE : id);
     const now = Clock.now(), known = this.musicAt > 0 && now - this.musicAt < MUSIC_OLD_MS;
+    if (this.media) {
+      // Nur Medienweg: der Kanal, in dem gerade Wiedergabe läuft (CarPlay oder Android Auto); sonst der zuletzt benutzte –
+      // dort verwirft der Dienst den Ton, bis Musik läuft. Nie Overlay.
+      if (MIX_IDS.indexOf(this.pickId) < 0) this.pickId = MEDIA_ROUTE;
+      const live = MIX_IDS.filter((k) => {
+        const m = mix && mix[ROUTES[k].channel];
+        return !!(m && m.alive) && (!known || this.music == null || this.music === ROUTES[k].music);
+      })[0] || null;
+      if (live !== this.goodId) { this.goodId = live; this.goodAt = now; }
+      if (live && live !== this.pickId && now - this.goodAt >= MIX_ON_MS) {
+        this.pickId = live;
+        this.log.info('tomwrks: Medienweg jetzt: ' + ROUTES[live].label);
+      }
+      return this.pickId;
+    }
     if (MIX_IDS.indexOf(this.pickId) < 0 && this.pickId !== DEFAULT_ROUTE) this.pickId = DEFAULT_ROUTE;
     const cur = ROUTES[this.pickId], mixing = !!cur.channel;
     if (mixing && err && now >= this.mixBlock) {
@@ -438,7 +468,7 @@ class CarRoute {
   _musicPlays() {
     if (!this.musicAt || Clock.now() - this.musicAt > MUSIC_OLD_MS) return true;
     if (this.music == null) return false;
-    return !(this.auto && this.mixSeen && MIX_IDS.some((k) => ROUTES[k].music === this.music));
+    return !((this.auto || this.media) && this.mixSeen && MIX_IDS.some((k) => ROUTES[k].music === this.music));
   }
 
   /** Andere aktive Verbindungen (ohne unsere) merken; true = sie haben sich geändert. */
@@ -516,19 +546,50 @@ class CarRoute {
   info() {
     const r = CarRoute.route(this.routeId);
     return { label: r.label, state: this.state, conn: this.connState, needsAm: this.needsAm(), error: this.lastError, mixing: !!r.channel, held: this.knobHeld(), skipped: this.wanted && this.skipped(),
+      mode: this.media ? 'media' : this.auto ? 'auto' : 'fest', status: this.status(), ok: this.ok(),
       vol: this.compVol, compStep: this.compStep, compDb: this.compDb(), compMax: COMP_MAX_DB, points: Object.keys(this.curve).length };
   }
 
+  /**
+   * Tatsächlicher Zustand des Tonwegs, nur aus Beobachtetem (nie nur aus dem Rückgabewert von connect):
+   *   Medienweg: 'aktiv' (Wiedergabe im Musikstrom läuft, kein Fehler des Dienstes), 'wartet' (keine Wiedergabe), 'fehler'
+   *   Overlay:   'verbunden' (CS_CONNECTED), 'bestaetigt-ohne-zustand' (verbunden, das Auto meldet keinen Zustand, > 8 s),
+   *              'verbindet', 'pause', 'aus', 'fehler', 'nicht-verfuegbar' (Quelle fehlt)
+   */
+  status() {
+    const r = CarRoute.route(this.routeId);
+    if (r.channel) {
+      const m = this.mixInfo && this.mixInfo[r.channel];
+      if (this.mixErr) return 'fehler';
+      if (!this.mixSeen) return 'wartet';
+      return m && m.alive ? 'aktiv' : (m && m.err && m.err !== 'ENOENT' ? 'fehler' : 'wartet');
+    }
+    if (!this.needsAm()) return 'aktiv';
+    if (this.knobHeld()) return 'pause';
+    if (this.conn) return this.connState === 'CS_CONNECTED' ? 'verbunden' : this.audible() ? 'bestaetigt-ohne-zustand' : 'verbindet';
+    if (this.lastError) return /gibt es in diesem Auto nicht/.test(this.lastError) ? 'nicht-verfuegbar' : 'fehler';
+    return this.wanted ? 'verbindet' : 'aus';
+  }
+
+  /** Grün in der Statuszeile? Nur bei bestätigtem Weg (oder bewusst aus). */
+  ok() { const st = this.status(); return st === 'aktiv' || st === 'verbunden' || st === 'bestaetigt-ohne-zustand' || st === 'aus' || st === 'pause'; }
+
   /** Kurzer Text für die Statuszeile. */
   short() {
-    const r = CarRoute.route(this.routeId);
-    if (r.channel) return r.label + (this.ducked ? ' · leiser (Telefon/PDC)' : '');
-    if (!this.needsAm()) return r.label + ' (ohne Audiomanager)';
-    let s = r.label + ': ' + this.state;
-    if (this.state === 'verbunden' && this.connState && this.connState !== 'CS_CONNECTED') s += ' (' + this.connState + ')';
-    if (this.lastError && this.state !== 'verbunden') s += ' – ' + this.lastError;
-    if (this.ducked) s += ' · leiser (Telefon/PDC)';
-    return s;
+    const r = CarRoute.route(this.routeId), st = this.status(), duck = this.ducked ? ' · leiser (Telefon/PDC)' : '';
+    const pre = this.auto ? 'Automatisch · ' : '';
+    if (r.channel) {
+      const m = this.mixInfo && this.mixInfo[r.channel];
+      if (st === 'aktiv') return pre + r.label + ': aktiv, Stereo 48 kHz' + duck;
+      if (st === 'fehler') return pre + r.label + ': Fehler – ' + String(this.mixErr || (m && m.err) || '?').slice(0, 60);
+      return pre + 'Media wartet: keine CarPlay-/Android-Auto-Wiedergabe' + (this.media ? ' (Overlay: Audio-Modus wählen)' : '');
+    }
+    if (!this.needsAm()) return pre + r.label + ' (ohne Audiomanager)';
+    const words = { verbunden: 'verbunden', 'bestaetigt-ohne-zustand': 'verbunden (Auto meldet keinen Zustand)', verbindet: 'verbindet' + (this.connState ? ' (' + this.connState + ')' : ''),
+      pause: 'Pause (Lautstärkeknopf)', aus: this.state === 'aus bei Radio' ? 'aus bei Radio' : 'aus', fehler: 'Verbindung fehlgeschlagen', 'nicht-verfuegbar': 'Audioquelle nicht verfügbar' };
+    let s = pre + r.label + ': ' + (words[st] || st);
+    if (this.lastError && (st === 'fehler' || st === 'nicht-verfuegbar' || st === 'verbindet')) s += ' – ' + this.lastError;
+    return s + duck;
   }
 
   async _proxies() {
@@ -605,7 +666,7 @@ class CarRoute {
     if (this.stopped) return;
     const now = Clock.now();
     if ((this.duckOn || this.knobOn || this.auto || this.compStep) && this.conn && now - this.lastDuck >= DUCK_POLL_MS) this._pollDuck();
-    else if (this.auto && this.wanted && !this.conn && now - this.lastDuck >= MUSIC_POLL_MS) this._pollDuck();
+    else if ((this.auto || this.media) && this.wanted && !this.conn && now - this.lastDuck >= MUSIC_POLL_MS) this._pollDuck();
     else if (!this.wanted && this.ducked) { this.ducked = false; this.duckBy = null; }
     if (this.busy) return;
     if (this.orphans.length && now - this.sweepAt > RETRY_MS) {
@@ -768,7 +829,7 @@ class CarRoute {
     out.push('Status: ' + this.short() + (this.conn ? ' · ID ' + this.conn.id : ''));
     out.push('Lautstärkeknopf (Overlay-Weg): ' + (!this.knobOn ? 'regelt den Motorsound (wie im Auto vorgesehen)' : 'regelt die Musik – Motorsound macht beim Drehen Platz') +
       (this.knobVol !== null ? ' · Senke 1: ' + this.knobVol : '') + (this.knobTurns ? ' · ' + this.knobTurns + 'x gedreht' : '') + (this.knobIgnored ? ' · ' + this.knobIgnored + ' Änderungen durchs Auto ignoriert' : '') + (this.knobErr ? ' · ' + this.knobErr : ''));
-    if (this.auto) out.push('Musik: ' + (!this.musicAt ? 'unbekannt' : this.music == null ? 'keine' : 'Quelle ' + this.music + (this.srcNames[this.music] ? ' ' + this.srcNames[this.music] : '')) + ' · gewählt: ' + ROUTES[this.pickId].label + (Clock.now() < this.mixBlock ? ' · Mischen gesperrt (Fehler)' : ''));
+    if (this.auto || this.media) out.push('Musik: ' + (!this.musicAt ? 'unbekannt' : this.music == null ? 'keine' : 'Quelle ' + this.music + (this.srcNames[this.music] ? ' ' + this.srcNames[this.music] : '')) + ' · gewählt: ' + ROUTES[this.pickId].label + (Clock.now() < this.mixBlock ? ' · Mischen gesperrt (Fehler)' : ''));
     out.push('Ausgleich: ' + (!this.compStep ? 'aus (Motorsound folgt dem Knopf)' : this.compStep + ' dB je Stufe' + (this.compVol === null ? '' : ' · Auto ' + this.compVol + ' -> ' + (this.compDb() > 0 ? '+' : '') + this.compDb().toFixed(1) + ' dB · Abgleich ' + this.curveText())) + (this.volEvents ? ' · Auto meldet Änderungen' : ''));
     out.push('Absenken: ' + (!this.duckOn ? 'aus' : this.ducked ? 'aktiv wegen ' + this.duckBy : 'bereit (Telefon, PDC, Gong – nicht bei Navigation)'));
     if (!(await this._proxies())) { out.push(this.proxyErr); return out; }
@@ -793,6 +854,9 @@ class CarRoute {
 module.exports = CarRoute;
 module.exports.ROUTES = ROUTES;
 module.exports.DEFAULT_ROUTE = DEFAULT_ROUTE;
+module.exports.DEFAULT_MODE = DEFAULT_MODE;
+module.exports.MEDIA_ROUTE = MEDIA_ROUTE;
+module.exports.MODES = MODES;
 module.exports.COMP_REF = COMP_REF;
 module.exports.COMP_STABLE_MS = COMP_STABLE_MS;
 module.exports.MIX_CHANNELS = MIX_CHANNELS;

@@ -490,13 +490,19 @@ class Ring:
         if b'_ringBufferReal' not in data:
             raise RingError('Name fehlt')
         out = []
-        for off in range(0, self.size - self.HEAD.size, 8):
-            # schnell vorsortieren: die beiden Schalter "gemeinsam" und "fertig" stehen auf 1
-            if data[off + 36] != 1 or data[off + 37] != 1:
-                continue
-            h = self.HEAD.unpack_from(data, off)
-            if self.check(h, off, self.size):
-                out.append((off, h))
+        # schnell vorsortieren: die beiden Schalter "gemeinsam" und "fertig" stehen auf 1 (Suche in C statt einer
+        # Python-Schleife über jede achte Stelle – die Diagnose "rings" brauchte dafür im Auto über 8 s)
+        end = self.size - self.HEAD.size
+        i = data.find(b'', 36)
+        while 0 <= i:
+            off = i - 36
+            if off >= end:
+                break
+            if off % 8 == 0:
+                h = self.HEAD.unpack_from(data, off)
+                if self.check(h, off, self.size):
+                    out.append((off, h))
+            i = data.find(b'', i + 1)
         return out
 
     def state(self):

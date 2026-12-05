@@ -32,3 +32,6 @@ __pycache__/
 docs/sounds/
 # PC-Simulator: Einstellungen und Laufzeitdateien
 sim/.data/
+
+# Logfahrten aus dem Auto (Fahrzeugdaten, ~200 MB je Fahrt): nur lokal auswerten (kit/tools/tomwrks_replay.js), nie einchecken
+/logfiles/

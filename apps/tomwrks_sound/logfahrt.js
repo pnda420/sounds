@@ -89,7 +89,7 @@ class Logfahrt {
       });
       this.control({op:'init', utc:this.utc, origin:this.origin, version:this.host.spec.version,
         simulator:!!(this.host.app && this.host.app.startReason === 'SIMULATOR'),
-        declared:this.declared, routes:Object.assign({}, ROUTES, {media:Object.assign({}, ROUTES.media, {source:null})})});
+        declared:this.declared, routes:Object.assign({}, ROUTES, {activeSound:Object.assign({}, ROUTES.activeSound, {source:null})})});
     } catch (e) {
       if (this.token === token) this.abort(e);
     }
